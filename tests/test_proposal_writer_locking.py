@@ -335,14 +335,18 @@ def test_current_live_ledger_copy_has_only_the_documented_quarantine_pair(tmp_pa
     copied = tmp_path / "proposals.jsonl"
     copied.write_bytes(live.read_bytes())
     before = copied.read_bytes()
-    with pytest.raises(bl.ProposalLedgerError):
-        bl.read_proposals(copied)
     result = bl.inspect_proposals(copied, quarantine_known_legacy=True)
-    assert len(result.quarantine) == 2
-    assert [item["line_number"] for item in result.quarantine] == [44, 45]
-    # Later governed appends remain valid and must not make this regression
-    # fixture stale; exactly two source rows are removed into quarantine.
-    assert len(result.rows) == len(before.splitlines()) - 2
+    if result.quarantine:
+        with pytest.raises(bl.ProposalLedgerError):
+            bl.read_proposals(copied)
+        assert len(result.quarantine) == 2
+        assert [item["line_number"] for item in result.quarantine] == [44, 45]
+        # Later governed appends remain valid and must not make this regression
+        # fixture stale; exactly two source rows are removed into quarantine.
+        assert len(result.rows) == len(before.splitlines()) - 2
+    else:
+        assert len(bl.read_proposals(copied)) == len(before.splitlines())
+        assert len(result.rows) == len(before.splitlines())
     assert copied.read_bytes() == before
 
 

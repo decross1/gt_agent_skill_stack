@@ -13,7 +13,9 @@ import hashlib
 import json
 import os
 import re
+import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -39,8 +41,9 @@ TRANSACTION_TIMEOUT_SECONDS = 80.0
 READINESS_TIMEOUT_SECONDS = 45.0
 READINESS_POLL_SECONDS = 0.2
 API_TIMEOUT_SECONDS = 3.0
-EXPECTED_HOST = "0.0.0.0"
+EXPECTED_HOST = "127.0.0.1"
 EXPECTED_PORT = 5180
+_EXPECTED_TCP_ADDR = f"tcp:{struct.unpack('=I', socket.inet_aton(EXPECTED_HOST))[0]:08X}"
 EXPECTED_SERVICE = "brain.service"
 MANAGED_UNITS = ("brain.service", "brain-deploy.service", "brain-deploy.path")
 MAX_PROC_FILE_BYTES = 8 * 1024 * 1024
@@ -801,7 +804,7 @@ def _owned_listener(
             f"expected exactly one listener on port {EXPECTED_PORT}, observed {len(listeners)}"
         )
     inode, addresses = next(iter(listeners.items()))
-    if "tcp:00000000" not in addresses:
+    if _EXPECTED_TCP_ADDR not in addresses:
         raise ReadinessError(
             f"port {EXPECTED_PORT} listener is not bound to {EXPECTED_HOST}"
         )

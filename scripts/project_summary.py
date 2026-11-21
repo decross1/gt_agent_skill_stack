@@ -77,6 +77,8 @@ NARRATIVES = REPO / "memory" / "brain" / "narratives.jsonl"
 CONFORMANCE = REPO / "memory" / "conformance.md"
 FW_RUN = REPO / "run_state" / "framework.run.jsonl"
 SKILLS_DIR = REPO / ".agents" / "skills"
+PI_SKILLS_DIR = Path.home() / ".pi" / "agent" / "skills"
+_PI_FM_RE = re.compile(r"^---\r?\n(.*?)\r?\n---", re.DOTALL)
 
 WINDOW_DEFAULT_DAYS = 7
 WINDOW_MIN_DAYS = 1
@@ -602,27 +604,60 @@ def parse_conformance() -> dict[str, dict]:
     return out
 
 
-_BORN_CACHE: dict[str, str | None] = {}
+_BORN_CACHE: dict[tuple[Path, str], str | None] = {}
+_BORN_WARMED_REPOS: set[Path] = set()
+
+
+def _warm_skill_born_dates(repo: Path) -> None:
+    repo_key = repo.resolve()
+    if repo_key in _BORN_WARMED_REPOS:
+        return
+    _BORN_WARMED_REPOS.add(repo_key)
+    try:
+        res = subprocess.run(
+            ["git", "log", "--diff-filter=A", "--name-only", "--format=__BORN__%cs",
+             "--", ".agents/skills"],
+            cwd=repo_key, capture_output=True, text=True, timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+    if res.returncode != 0:
+        return
+    cur_date: str | None = None
+    for raw in res.stdout.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("__BORN__"):
+            cur_date = line[8:].strip() or None
+        elif cur_date and line.startswith(".agents/skills/") and line.endswith("/SKILL.md"):
+            parts = line.split("/")
+            if len(parts) == 4 and parts[2]:
+                # git log outputs newest-to-oldest; overwriting leaves the earliest add date
+                _BORN_CACHE[(repo_key, parts[2])] = cur_date
 
 
 def skill_born_date(name: str) -> str | None:
     """First-commit date of the skill's SKILL.md (git --diff-filter=A,
     --follow; last line = the original add). None when git is unavailable."""
-    if name in _BORN_CACHE:
-        return _BORN_CACHE[name]
+    repo_key = REPO.resolve()
+    _warm_skill_born_dates(repo_key)
+    key = (repo_key, name)
+    if key in _BORN_CACHE:
+        return _BORN_CACHE[key]
     born: str | None = None
     try:
         res = subprocess.run(
             ["git", "log", "--diff-filter=A", "--format=%cs", "--follow",
              "--", f".agents/skills/{name}/SKILL.md"],
-            cwd=REPO, capture_output=True, text=True, timeout=20,
+            cwd=repo_key, capture_output=True, text=True, timeout=20,
         )
         lines = [l for l in res.stdout.strip().splitlines() if l.strip()]
         if res.returncode == 0 and lines:
             born = lines[-1].strip()
     except (OSError, subprocess.SubprocessError):
         born = None
-    _BORN_CACHE[name] = born
+    _BORN_CACHE[key] = born
     return born
 
 
@@ -1127,6 +1162,75 @@ def build_skills(
         })
     out.sort(key=lambda it: (it["layer"], it["name"]))
     return out, violations
+
+
+def inspect_pi_firewall(pi_skills_dir: Path | None = None) -> dict:
+    """Inspect ~/.pi/agent/skills for non-runtime-safe skills.
+
+    Returns {checked, status, dir, skill_count, violations}. Reports
+    status='unmeasured' if the directory is absent or unreadable.
+    """
+    target_dir = PI_SKILLS_DIR if pi_skills_dir is None else pi_skills_dir
+    if not target_dir.is_dir():
+        return {
+            "checked": False,
+            "status": "unmeasured",
+            "dir": str(target_dir),
+            "skill_count": None,
+            "violations": [],
+        }
+    try:
+        entries = sorted(target_dir.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return {
+            "checked": False,
+            "status": "unmeasured",
+            "dir": str(target_dir),
+            "skill_count": None,
+            "violations": [],
+        }
+    pi_violations: list[dict] = []
+    skill_count = 0
+    for entry in entries:
+        if entry.name.startswith("."):
+            continue
+        if not (entry.is_symlink() or entry.is_dir()):
+            continue
+        try:
+            resolved = entry.resolve()
+        except OSError:
+            continue
+        skill_md = resolved / "SKILL.md"
+        if not skill_md.is_file():
+            continue
+        skill_count += 1
+        try:
+            text = skill_md.read_text(encoding="utf-8")
+        except OSError:
+            pi_violations.append({
+                "skill": entry.name,
+                "why": f"unreadable SKILL.md in {target_dir}",
+            })
+            continue
+        m = _PI_FM_RE.match(text)
+        fm: dict[str, str] = {}
+        if m:
+            for line in m.group(1).splitlines():
+                if ":" in line and not line.startswith(" "):
+                    k, _, v = line.partition(":")
+                    fm[k.strip()] = v.strip()
+        if fm.get("runtime-safe") != "true":
+            pi_violations.append({
+                "skill": entry.name,
+                "why": f"linked in {target_dir} with runtime-safe={fm.get('runtime-safe', 'missing')!r}",
+            })
+    return {
+        "checked": True,
+        "status": "breached" if pi_violations else "intact",
+        "dir": str(target_dir),
+        "skill_count": skill_count,
+        "violations": pi_violations,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1794,8 +1898,17 @@ def build_summary(now: datetime | None = None) -> dict:
                  + [(d["date"], d["slug"]) for d in fw_dec + ap_dec
                     if d["type"] == "correction" and d.get("date")])
     newest_corr = max(corr_refs, default=None)
+    pi_fw = inspect_pi_firewall()
+    all_fw_violations = list(violations) + list(pi_fw["violations"])
+    if all_fw_violations:
+        fw_status = "breached"
+    elif not pi_fw["checked"]:
+        fw_status = "unmeasured"
+    else:
+        fw_status = "intact"
+
     needs_total = len(inbox)
-    if violations:
+    if all_fw_violations:
         system = "critical"
     elif needs_total or drift_skills or loop["state"] != "active":
         system = "attention"
@@ -1831,8 +1944,14 @@ def build_summary(now: datetime | None = None) -> dict:
             "candidates": {"total": loop["stages"]["candidates"]["total"]},
             "loop": {"state": loop["state"],
                      "dormant_days": loop["stages"]["harvest"]["dormant_days"]},
-            "firewall": {"status": "intact" if not violations else "breached",
-                         "violations": len(violations)},
+            "firewall": {
+                "status": fw_status,
+                "violations": len(all_fw_violations),
+                "pi_skills_dir": pi_fw["dir"],
+                "pi_checked": pi_fw["checked"],
+                "pi_skill_count": pi_fw["skill_count"],
+                "pi_violations": [v["skill"] for v in pi_fw["violations"]],
+            },
             "freshness": {"newest_event": win_end,
                           "recall_floor_age_days":
                               _days_between(newest_corr[0], today)
@@ -1856,8 +1975,7 @@ def build_summary(now: datetime | None = None) -> dict:
             "note": (f"raw run-log rows carry agent on {agent_rows}/{total_rows} "
                      f"and skill_used on {skill_used_rows}/{total_rows}; the "
                      "attribution ladder infers the rest and labels every "
-                     "inference (P-008 open: make agent required in the "
-                     "consumer run-log)."),
+                     "inference."),
         },
         "days": build_days(),
     }

@@ -216,7 +216,7 @@ def _launcher(fx: dict[str, Path | str], mode: str, *,
     if mode in ("prepare", "deploy"):
         command += ["--helper-state", str(fx["helper_state"]), "--service", "brain.service"]
     if mode == "serve":
-        command += ["--host", "0.0.0.0", "--port", "5180"]
+        command += ["--host", "127.0.0.1", "--port", "5180"]
     fixture_env = {
         "FIXTURE_HELPER_REPORT": str(fx["helper_report"]),
         "FIXTURE_SERVER_REPORT": str(fx["server_report"]),
@@ -488,7 +488,7 @@ def test_installed_path_and_hash_are_bound_to_release(launch_fixture):
     shutil.copyfile(fx["installed"], second)
     second.chmod(0o700)
     command = [sys.executable, "-I", str(second), "serve", *_common(fx),
-               "--host", "0.0.0.0", "--port", "5180"]
+               "--host", "127.0.0.1", "--port", "5180"]
     result = _run(command, cwd=Path(fx["source"]), env={
         "FIXTURE_SERVER_REPORT": str(fx["server_report"]),
         "FIXTURE_CHILD_REPORT": str(fx["child_report"]),

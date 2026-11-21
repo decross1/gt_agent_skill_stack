@@ -63,6 +63,17 @@ def slugify(s: str) -> str:
     return s.strip("-") or "unnamed"
 
 
+def _as_text(value: object) -> str:
+    """Coerce structured or scalar ledger values safely to string before slicing."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+    return str(value)
+
+
 def load_jsonl(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -287,7 +298,7 @@ def entity_from_narrative(n: dict) -> dict:
             f"**Did:** {n.get('did', '')}",
             f"**Observed:** {n.get('observed', '')}",
         ])
-        date = (n.get("timestamp") or "")[:10]
+        date = _as_text(n.get("timestamp"))[:10]
         return {
             "slug": slug,
             "type": kind,
@@ -303,7 +314,7 @@ def entity_from_narrative(n: dict) -> dict:
     body_parts = []
     for label, key in [("Intent", "intent"), ("Did", "did"), ("Observed", "observed"),
                        ("Would do differently", "would_do_differently")]:
-        v = (n.get(key) or "").strip()
+        v = _as_text(n.get(key)).strip()
         if v:
             body_parts.append(f"**{label}:** {v}")
     if n.get("corrections_honored"):
@@ -311,7 +322,7 @@ def entity_from_narrative(n: dict) -> dict:
     return {
         "slug": slug,
         "type": typ,
-        "date": (n.get("timestamp") or "")[:10],
+        "date": _as_text(n.get("timestamp"))[:10],
         "title": title,
         "subtitle": n.get("_subtitle"),
         "body": "\n\n".join(body_parts),
@@ -448,7 +459,7 @@ def synthesize_stages() -> tuple[list[dict], list[dict]]:
         for ne in narration_log:
             t = ne.get("tool")
             if t and t not in narr_by_tool:
-                narr_by_tool[t] = (ne.get("text") or "").strip()
+                narr_by_tool[t] = _as_text(ne.get("text")).strip()
 
         # Count occurrences of each tool to disambiguate slugs if a tool is called twice.
         tool_seen_count: dict[str, int] = defaultdict(int)
@@ -461,7 +472,7 @@ def synthesize_stages() -> tuple[list[dict], list[dict]]:
             status = (receipt or {}).get("status") or "—"
             parent_rid = (dispatch or {}).get("parent_request_id") or (receipt or {}).get("parent_request_id")
             ts = (dispatch or receipt or {}).get("timestamp", "")
-            date = ts[:10] if ts else (it.get("started_at") or "")[:10]
+            date = _as_text(ts)[:10] if ts else _as_text(it.get("started_at"))[:10]
             narr_text = narr_by_tool.get(tool, "")
 
             stage_slug = slugify(f"stage-{iid}-{tool}-{occurrence}")
@@ -480,7 +491,7 @@ def synthesize_stages() -> tuple[list[dict], list[dict]]:
                 trimmed = narr_text[:500] + ("…" if len(narr_text) > 500 else "")
                 body_parts.append(f"**Reasoning (Nara's prose before this step):**\n\n{trimmed}")
             if parent_rid:
-                body_parts.append(f"**Triggered by call:** `{parent_rid[:8]}…`")
+                body_parts.append(f"**Triggered by call:** `{_as_text(parent_rid)[:8]}…`")
 
             entities.append({
                 "slug": stage_slug,
@@ -725,7 +736,7 @@ def synthesize_loop_entities(
         entities.append({
             "slug": slug,
             "type": "proposal",
-            "date": (first.get("timestamp") or "")[:10],
+            "date": _as_text(first.get("timestamp"))[:10],
             "title": f"{pid} — {first.get('title','')}",
             "subtitle": f"agent: {first.get('agent_id','')}",
             "body": "\n\n".join(body_parts),
@@ -913,7 +924,7 @@ def synthesize_agent_skill_entities(
         slug = slugify(f"agent-{canonical}")
         agent_slug_by_canonical[canonical] = slug
         raw_labels = ", ".join(sorted(raw_by_canonical[canonical]))
-        first = canonical_first_seen.get(canonical, "")[:10]
+        first = _as_text(canonical_first_seen.get(canonical))[:10]
         body = "\n\n".join([
             f"**Canonical agent id:** `{canonical}`",
             f"**Raw labels seen in narratives:** {raw_labels}",
@@ -1081,7 +1092,7 @@ def synthesize_spawn_entities(
     # Latest entry per spawn_id wins for the displayed state.
     latest: dict[str, dict] = {}
     first: dict[str, dict] = {}
-    for r in sorted(rows, key=lambda r: r.get("timestamp", "")):
+    for r in sorted(rows, key=lambda r: _as_text(r.get("timestamp"))):
         sid = r.get("spawn_id")
         if not sid:
             continue
@@ -1092,39 +1103,43 @@ def synthesize_spawn_entities(
     edges: list[dict] = []
     for sid, latest_row in latest.items():
         first_row = first[sid]
-        contract = (first_row.get("contract") or {})
+        raw_contract = first_row.get("contract")
+        contract = raw_contract if isinstance(raw_contract, dict) else {}
         status = latest_row.get("status", "?")
         slug = slugify(f"spawn-{sid}")
         body_parts = [
             f"**Status:** `{status}`",
             f"**Parent task:** `{first_row.get('parent_task_id','?')}`",
             f"**Child task:** `{first_row.get('child_task_id','?')}`",
-            f"**Task statement:** {contract.get('task_statement','')}",
-            f"**Done condition:** {contract.get('done_condition','')}",
+            f"**Task statement:** {_as_text(contract.get('task_statement'))}",
+            f"**Done condition:** {_as_text(contract.get('done_condition'))}",
         ]
         if contract.get("state_basis"):
-            body_parts.append(f"**State basis:** `{contract['state_basis']}`")
-        if contract.get("skill_subset"):
+            body_parts.append(f"**State basis:** `{_as_text(contract['state_basis'])}`")
+        skill_subset = contract.get("skill_subset")
+        if isinstance(skill_subset, list) and skill_subset:
             body_parts.append(
-                "**Skill subset:** " + ", ".join(f"`{s}`" for s in contract["skill_subset"])
+                "**Skill subset:** " + ", ".join(f"`{s}`" for s in skill_subset)
             )
         if contract.get("authority_cap"):
-            body_parts.append(f"**Authority cap:** {contract['authority_cap']}")
-        budget = contract.get("budget") or {}
+            body_parts.append(f"**Authority cap:** {_as_text(contract['authority_cap'])}")
+        raw_budget = contract.get("budget")
+        budget = raw_budget if isinstance(raw_budget, dict) else {}
         if budget:
             body_parts.append(
                 f"**Budget:** wall_time={budget.get('wall_time_seconds')}s "
                 f"iterations={budget.get('iterations')} cost_usd={budget.get('cost_usd')}"
             )
-        result = latest_row.get("result") or {}
+        raw_result = latest_row.get("result")
+        result = raw_result if isinstance(raw_result, dict) else {}
         if result.get("done_condition_check"):
-            body_parts.append(f"**Done condition check:** `{result['done_condition_check']}`")
+            body_parts.append(f"**Done condition check:** `{_as_text(result['done_condition_check'])}`")
         if result.get("child_summary"):
-            body_parts.append(f"**Child summary:** {result['child_summary'][:400]}")
+            body_parts.append(f"**Child summary:** {_as_text(result['child_summary'])[:400]}")
         entities.append({
             "slug": slug,
             "type": "spawn",
-            "date": (first_row.get("timestamp") or "")[:10],
+            "date": _as_text(first_row.get("timestamp"))[:10],
             "title": f"{sid} — {first_row.get('child_task_id','spawn')}",
             "subtitle": f"status: {status}",
             "body": "\n\n".join(body_parts),
@@ -1132,8 +1147,8 @@ def synthesize_spawn_entities(
         })
 
         # spawn -uses-> skill (one per skill_subset entry)
-        for s_name in contract.get("skill_subset") or []:
-            sk = skill_slug_by_name.get(s_name)
+        for s_name in (skill_subset if isinstance(skill_subset, list) else []):
+            sk = skill_slug_by_name.get(s_name) if isinstance(s_name, str) else None
             if sk:
                 edges.append({
                     "timestamp": first_row.get("timestamp", ""),

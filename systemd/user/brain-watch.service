@@ -1,0 +1,19 @@
+[Unit]
+Description=Brain apparatus watcher and projection pipeline
+StartLimitIntervalSec=5min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/agent_system
+ExecStart=/usr/bin/python3 %h/projects/agent_system/scripts/watch_brain.py
+Restart=on-failure
+RestartSec=30s
+MemoryMax=1G
+KillMode=control-group
+StandardOutput=append:%h/projects/agent_system/run_state/brain-watch-systemd.log
+StandardError=append:%h/projects/agent_system/run_state/brain-watch-systemd.log
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

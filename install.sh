@@ -147,15 +147,11 @@ install_target() {
 }
 
 # ── verifier ─────────────────────────────────────────────────────────────────
-verify_firewall() {
-  local name="${1:-pi}"
-  if [[ -z "${TARGET_PATHS[$name]:-}" ]]; then
-    echo "error: unknown target '$name'. Known: ${!TARGET_PATHS[*]}" >&2
-    return 2
-  fi
-  local path="${TARGET_PATHS[$name]}"
-  local filter="${TARGET_FILTERS[$name]}"
-  echo "Verifying $path  (target=$name, filter=$filter)"
+verify_firewall_path() {
+  local path="$1"
+  local filter="${2:-runtime-safe}"
+  local label="${3:-ad-hoc}"
+  echo "Verifying $path  (target=$label, filter=$filter)"
   if [[ "$filter" == "all" ]]; then
     echo "  (filter is 'all' — nothing to enforce; trivially intact)"
     return 0
@@ -165,10 +161,11 @@ verify_firewall() {
     return 0
   fi
   local violations=0
-  for lnk in "$path"/*; do
-    [[ -L "$lnk" ]] || continue
-    local pname; pname="$(basename "$lnk")"
-    local target; target="$(readlink -f "$lnk" 2>/dev/null || true)"
+  for entry in "$path"/*; do
+    [[ -L "$entry" || -d "$entry" ]] || continue
+    local pname; pname="$(basename "$entry")"
+    local target="$entry"
+    [[ -L "$entry" ]] && target="$(readlink -f "$entry" 2>/dev/null || true)"
     local skill_md="$target/SKILL.md"
     if [[ ! -f "$skill_md" ]]; then
       echo "  unknown    $pname (target has no SKILL.md — manual review needed)"
@@ -185,8 +182,25 @@ verify_firewall() {
     echo "  ✓ firewall intact"
     return 0
   fi
-  echo "  ✗ $violations violation(s). Run: ./install.sh --uninstall && ./install.sh --target $name"
+  if [[ -n "${TARGET_PATHS[$label]:-}" ]]; then
+    echo "  ✗ $violations violation(s). Run: ./install.sh --uninstall && ./install.sh --target $label"
+  else
+    echo "  ✗ $violations violation(s) in $path"
+  fi
   return 1
+}
+
+verify_firewall() {
+  local name="${1:-pi}"
+  if [[ -d "$name" || "$name" == */* ]]; then
+    verify_firewall_path "$name" "${FILTER:-runtime-safe}" "$name"
+    return $?
+  fi
+  if [[ -z "${TARGET_PATHS[$name]:-}" ]]; then
+    echo "error: unknown target '$name'. Known: ${!TARGET_PATHS[*]} (or pass a directory path)" >&2
+    return 2
+  fi
+  verify_firewall_path "${TARGET_PATHS[$name]}" "${TARGET_FILTERS[$name]}" "$name"
 }
 
 # ── list / uninstall ─────────────────────────────────────────────────────────

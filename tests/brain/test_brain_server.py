@@ -1527,3 +1527,63 @@ def test_map_handler_preserves_supported_numeric_and_falsy_values(brain, monkeyp
     json.dumps(result, allow_nan=False, ensure_ascii=False).encode("utf-8")
     assert before == {path: path.read_bytes() for path in root.iterdir()}
     assert brain.gemma.calls == 0
+
+
+def _post_with_meta(pid: str, action: str, body: dict, *, client_ip: str | None = None,
+                    extra_headers: dict[str, str] | None = None, content_length: str | None = None):
+    import io
+    h = bs.Handler.__new__(bs.Handler)
+    raw = json.dumps(body).encode()
+    h.path = f"/api/proposal/{pid}/{action}"
+    if client_ip is not None:
+        h.client_address = (client_ip, 54321)
+    h.headers = {"Content-Length": content_length if content_length is not None else str(len(raw)),
+                 **(extra_headers or {})}
+    h.rfile = io.BytesIO(raw)
+    captured = {}
+    h._send = lambda code, obj: captured.update(code=code, obj=obj)
+    h.do_POST()
+    return captured["code"], captured["obj"]
+
+
+def test_post_rejects_remote_lan_peer_without_bearer_and_allows_valid_bearer(brain, monkeypatch):
+    brain.seed(FW_PROP)
+    monkeypatch.setenv("BRAIN_API_TOKEN", "secret-token-123")
+    payload = {"verdict": "reject", "note": "lan test", "basis": "original", "actor_id": "derrick"}
+
+    code, obj = _post_with_meta("P-100", "verdict", payload, client_ip="10.0.0.99")
+    assert code == 403 and "bearer" in obj["error"]
+    assert len(brain.proposals.read_text().splitlines()) == 1
+
+    code_bad, obj_bad = _post_with_meta(
+        "P-100", "verdict", payload, client_ip="10.0.0.99",
+        extra_headers={"Authorization": "Bearer wrong-token"},
+    )
+    assert code_bad == 403 and "bearer" in obj_bad["error"]
+    assert len(brain.proposals.read_text().splitlines()) == 1
+
+    code2, obj2 = _post_with_meta(
+        "P-100", "verdict", payload, client_ip="10.0.0.99",
+        extra_headers={"Authorization": "Bearer secret-token-123"},
+    )
+    assert code2 == 200 and obj2["ok"] is True
+
+
+@pytest.mark.parametrize("headers", [
+    {"Host": "evil.attacker:5180"},
+    {"Host": "evil.attacker:5180", "Origin": "http://evil.attacker:5180"},
+    {"Host": "127.0.0.1:5180", "Origin": "https://evil.example"},
+    {"Host": "127.0.0.1:5180", "Origin": "null"},
+])
+def test_post_blocks_dns_rebinding_and_cross_origin_csrf(brain, headers):
+    brain.seed(FW_PROP)
+    payload = {"verdict": "reject", "note": "csrf attempt", "basis": "original", "actor_id": "derrick"}
+    code, _ = _post_with_meta("P-100", "verdict", payload, client_ip="127.0.0.1", extra_headers=headers)
+    assert code == 403
+    assert len(brain.proposals.read_text().splitlines()) == 1
+
+
+def test_post_enforces_one_mib_payload_cap(brain):
+    brain.seed(FW_PROP)
+    code, obj = _post_with_meta("P-100", "discuss", {"message": "x"}, content_length=str(bs.MAX_POST_BYTES + 1))
+    assert code == 413 and "1 MiB" in obj["error"]

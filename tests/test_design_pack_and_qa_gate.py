@@ -72,8 +72,9 @@ def test_qa_gate_rejects_dl_and_unknown_slop_and_accepts_clean_bundle(tmp_path: 
     assert "missing_css_tokens" in violation_metrics
 
     qual = qa_gate.format_reharness_qualification(slop_report)
-    assert qual["outcome_kind"] == "ui_qa_failure"
-    assert any(p["field"] == "unknown_badge_ratio" for p in qual["falsified_when"])
+    assert qual["schema"] == "reharness-qualification/v1"
+    assert qual["trigger_run_ref"].startswith("qa_gate:failure:")
+    assert any(p["feature"] == "unknown_badge_ratio" for p in qual["falsified_when"])
 
     clean_css = (DESIGN_DIR / "system.md").read_text(encoding="utf-8")
     css_file = tmp_path / "styles.css"
@@ -115,14 +116,14 @@ def test_record_agent_trace_and_qualification_helpers():
         qualification_id="qual:ui:001",
         prev_sha256="0" * 64,
         skill_path=".agents/skills/lab-ui-build/SKILL.md",
-        skill_commit="e61e26f",
-        skill_blob_sha="a" * 40,
         trigger_run_ref="portal_8790_pilot",
-        applies_when=[{"field": "surface_kind", "op": "==", "value": "portal_8790"}],
-        falsified_when=[{"field": "unknown_badge_ratio", "op": ">", "value": 0.05}],
+        applies_when=[{"feature": "ui_surface_static_bundle", "op": "==", "value": True}],
+        falsified_when=[{"feature": "unknown_badge_ratio", "op": ">", "value": 0.05}],
         scope_narrowing="Render quota lane envelopes as bullet bars and distinguish unmeasured from 0.",
     )
     assert qual["schema"] == "reharness-qualification/v1"
+    assert len(qual["skill_commit"]) == 40
+    assert len(qual["skill_blob_sha"]) == 40
     assert len(qual["row_sha256"]) == 64
 
     fb = trace_mod.build_feedback_entry(

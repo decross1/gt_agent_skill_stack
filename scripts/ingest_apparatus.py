@@ -47,7 +47,7 @@ DRIFT = REPO / "memory" / "brain" / "drift_signals.jsonl"
 # (execution traces) and memory/ (durable iteration records) over time.
 # Dedup by (basename, line) keeps re-ingest safe across the move.
 STATE_DIRS_CANDIDATE = (CONSUMER_STATE, CONSUMER_MEMORY)
-STATE_FILES = ("loop_memory.jsonl", "week1.run.jsonl", "skill_signals.jsonl")
+STATE_FILES = ("loop_memory.jsonl", "week1.run.jsonl", "skill_signals.jsonl", "oracle_nara_mailbox.jsonl")
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -219,6 +219,7 @@ def _has_non_signal_projection_shape(src: dict) -> bool:
         )
         or ("stage" in src and "detail" in src)
         or ("prompt_messages" in src and "completion" in src)
+        or (src.get("schema") == "oracle-nara-mailbox/v1" and isinstance(src.get("msg_id"), str))
         or (
             src.get("task_id")
             and src.get("status")
@@ -346,7 +347,105 @@ def project_skill_signal_drift(src: dict, lineno: int, task_id: str) -> dict:
     }
 
 
-def project(src: dict, lineno: int, strict: bool) -> dict | None:
+_SEALED_SUBSTRINGS = ("campaign-doc://", "experiments/private/", "docs/private/", "private_campaign/")
+
+
+def _mailbox_focus_ids(body: dict) -> list[str]:
+    found: list[str] = []
+    for candidate in (
+        body.get("focus_id"),
+        body.get("focus", {}).get("focus_id") if isinstance(body.get("focus"), dict) else None,
+        body.get("private_delivery", {}).get("focus_id") if isinstance(body.get("private_delivery"), dict) else None,
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            found.append(candidate.strip())
+    return found
+
+
+def _mailbox_ref_ids(src: dict, body: dict) -> list[str]:
+    refs: list[str] = []
+    for key in ("in_reply_to",):
+        val = src.get(key)
+        if isinstance(val, str) and val:
+            refs.append(val)
+    for key in ("review_target_id", "supersedes", "item_msg_id", "work_item"):
+        val = body.get(key)
+        if isinstance(val, str) and val:
+            refs.append(val)
+    pd = body.get("private_delivery")
+    if isinstance(pd, dict):
+        for key in ("item_msg_id", "accepted_review_msg_id", "receipt_msg_id"):
+            val = pd.get(key)
+            if isinstance(val, str) and val:
+                refs.append(val)
+    for list_key in ("depends_on",):
+        items = body.get(list_key)
+        if isinstance(items, list):
+            refs.extend(x for x in items if isinstance(x, str) and x)
+    if isinstance(body.get("items"), list):
+        for item in body["items"]:
+            if isinstance(item, dict) and isinstance(item.get("work_item"), str):
+                refs.append(item["work_item"])
+    return refs
+
+
+def _track_and_check_mailbox_seal(
+    src: dict,
+    sealed_msg_ids: set[str],
+    sealed_focus_ids: set[str],
+) -> bool:
+    """Enforce Rule 10 / D-089 seal across direct rows, reply chains, and sealed focus_ids."""
+    body = src.get("body") if isinstance(src.get("body"), dict) else {}
+    raw_body = json.dumps(body, ensure_ascii=False)
+    fids = _mailbox_focus_ids(body)
+    direct_seal = (
+        bool(body.get("private_campaign"))
+        or bool(body.get("branch_local_only"))
+        or body.get("source_access") == "sealed_read"
+        or "private_delivery" in body
+        or "private_base" in body
+        or any(tok in raw_body for tok in _SEALED_SUBSTRINGS)
+    )
+    inherited_seal = (
+        any(fid in sealed_focus_ids for fid in fids)
+        or any(ref in sealed_msg_ids for ref in _mailbox_ref_ids(src, body))
+        or any(fid in raw_body for fid in sealed_focus_ids)
+    )
+    sealed = direct_seal or inherited_seal
+    if sealed:
+        msg_id = src.get("msg_id")
+        if isinstance(msg_id, str) and msg_id:
+            sealed_msg_ids.add(msg_id)
+        work_item = body.get("work_item")
+        if isinstance(work_item, str) and work_item:
+            sealed_msg_ids.add(work_item)
+        sealed_focus_ids.update(fids)
+    return sealed
+
+
+def project_mailbox_row(src: dict, lineno: int, *, sealed: bool = False) -> dict:
+    msg_id = str(src.get("msg_id", f"mailbox-L{lineno}"))
+    actor = str(src.get("actor", "unknown"))
+    kind = str(src.get("kind", "event"))
+    seq = src.get("seq", lineno)
+    body = src.get("body") if isinstance(src.get("body"), dict) else {}
+    state = str(body.get("verdict") or body.get("state") or body.get("status") or "recorded")
+    title = (
+        "[redacted private_campaign]"
+        if sealed
+        else _trim(str(body.get("title") or body.get("summary") or kind), 180)
+    )
+    return {
+        "agent_id": f"mailbox:{actor}",
+        "task_id": msg_id,
+        "intent": f"{kind} -> {src.get('to', 'all')}: {title}",
+        "did": f"seq={seq} kind={kind} state={state}",
+        "observed": f"in_reply_to={src.get('in_reply_to') or 'none'} sealed={sealed}",
+        "_slug": _slugify(f"mb-{seq}-{msg_id}"),
+    }
+
+
+def project(src: dict, lineno: int, strict: bool, *, mailbox_sealed: bool = False) -> dict | None:
     """Dispatch to the right projection. Returns None to skip (state-dir strict mode)."""
     if "iteration_id" in src and "seed" in src and "nara_summary" in src:
         return project_loop_v0_iteration(src)
@@ -356,14 +455,11 @@ def project(src: dict, lineno: int, strict: bool) -> dict | None:
         return project_orchestrator(src)
     if "prompt_messages" in src and "completion" in src:
         return project_vllm_call(src)
-    # Run-log task records — has task_id + status + observable_*. Allowed even
-    # in strict mode: these are the brain's primary signal per the
-    # `[[run-log]]` schema; skipping them in strict-mode broke observed_in.
+    if src.get("schema") == "oracle-nara-mailbox/v1" and isinstance(src.get("msg_id"), str):
+        return project_mailbox_row(src, lineno, sealed=mailbox_sealed)
     if (src.get("task_id") and src.get("status")
             and ("observable_actual" in src or "observable_expected" in src)):
         return project_run_log_entry(src, lineno)
-    # Runtime skill-signal — recognized by shape (signal_class + skill). Allowed
-    # in strict mode: it is a first-class detector lane, not an unknown shape.
     if _signal_admission_error(src) is None:
         return project_skill_signal(src, lineno)
     if strict:
@@ -494,27 +590,35 @@ def ingest_one(
 ) -> list[tuple[dict, dict]]:
     """Project one JSONL file. Returns list of (narrative_entry, source_dict) pairs."""
     new_pairs: list[tuple[dict, dict]] = []
+    sealed_msg_ids: set[str] = set()
+    sealed_focus_ids: set[str] = set()
     with log_path.open() as f:
         for lineno, raw in enumerate(f, 1):
             raw = raw.strip()
             if not raw:
                 continue
             key = (log_path.name, lineno)
-            if key in existing:
-                continue
             try:
                 src = json.loads(raw)
             except json.JSONDecodeError as e:
-                print(f"warn: {log_path.name}:{lineno} malformed JSON: {e}", file=sys.stderr)
+                if key not in existing:
+                    print(f"warn: {log_path.name}:{lineno} malformed JSON: {e}", file=sys.stderr)
                 continue
             if not isinstance(src, dict):
-                if log_path.name == "skill_signals.jsonl":
+                if key not in existing and log_path.name == "skill_signals.jsonl":
                     _record_signal_disposition(
                         signal_report,
                         "rejected",
                         "invalid_signal_object",
                         f"{log_path.name}:L{lineno}",
                     )
+                continue
+            is_mailbox = src.get("schema") == "oracle-nara-mailbox/v1" and isinstance(src.get("msg_id"), str)
+            mailbox_sealed = (
+                _track_and_check_mailbox_seal(src, sealed_msg_ids, sealed_focus_ids)
+                if is_mailbox else False
+            )
+            if key in existing:
                 continue
             if _is_signal_candidate(src):
                 error = _signal_admission_error(src)
@@ -526,11 +630,11 @@ def ingest_one(
                         error,
                         f"{log_path.name}:L{lineno}",
                     )
-            proj = project(src, lineno, strict=strict)
+            proj = project(src, lineno, strict=strict, mailbox_sealed=mailbox_sealed)
             if proj is None:
                 continue
             entry = {
-                "timestamp": src.get("timestamp") or src.get("started_at", ""),
+                "timestamp": src.get("timestamp") or src.get("started_at") or src.get("ts", ""),
                 "task_id": proj["task_id"] or f"{log_path.stem}_L{lineno}",
                 "agent_id": proj["agent_id"],
                 "type": "apparatus_event",

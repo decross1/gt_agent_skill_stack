@@ -30,8 +30,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 from html.parser import HTMLParser
+import importlib.util
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -282,26 +285,111 @@ def inspect_live_url(url: str) -> dict[str, Any]:
     }
 
 
-def format_reharness_qualification(report: dict[str, Any], skill_name: str = "lab-ui-build") -> dict[str, Any]:
-    """Emit a ReHarness-compatible qualification candidate when QA gate metrics fail."""
-    return {
-        "schema": "reharness-ui-qualification-candidate/v1",
-        "skill": skill_name,
-        "outcome_kind": "ui_qa_failure" if not report["passed"] else "ui_qa_pass",
-        "applies_when": [
-            {"field": "surface_kind", "op": "in", "value": ["portal_8790", "cockpit_8765", "lab_5173", "brain_5180"]},
-        ],
-        "falsified_when": [
-            {"field": v["metric"], "op": "violates", "value": v["threshold"]}
-            for v in report.get("violations", [])
-        ]
-        or [{"field": "unknown_badge_ratio", "op": ">", "value": 0.05}],
-        "metrics": report.get("metrics", {}),
-        "scope_narrowing": (
+def _load_trace_helper():
+    mod_name = "_design_record_agent_trace"
+    if mod_name in sys.modules:
+        return sys.modules[mod_name]
+    helper_path = Path(__file__).resolve().with_name("record_agent_trace.py")
+    spec = importlib.util.spec_from_file_location(mod_name, helper_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {helper_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _violation_to_predicate(v: dict[str, Any]) -> dict[str, Any]:
+    metric = str(v.get("metric") or "").strip()
+    threshold = v.get("threshold")
+    if metric == "unknown_badge_ratio":
+        try:
+            limit = float(str(threshold).split()[-1])
+            if not math.isfinite(limit):
+                limit = 0.05
+        except (ValueError, IndexError):
+            limit = 0.05
+        return {"feature": "unknown_badge_ratio", "op": ">", "value": limit}
+    if metric == "dl_term_count":
+        try:
+            limit = int(str(threshold).split()[-1])
+        except (ValueError, IndexError):
+            limit = 24
+        return {"feature": "dl_term_count", "op": ">", "value": limit}
+    if metric == "external_cdn_count":
+        return {"feature": "external_cdn_count", "op": ">", "value": 0}
+    if metric == "missing_css_tokens":
+        return {"feature": "missing_css_token_count", "op": ">", "value": 0}
+    if metric == "tabular_nums":
+        return {"feature": "tabular_nums", "op": "==", "value": False}
+    if metric == "has_main_landmark":
+        return {"feature": "has_main", "op": "==", "value": False}
+    if isinstance(threshold, bool):
+        return {"feature": metric or "ui_qa_check", "op": "!=", "value": threshold}
+    if isinstance(threshold, (int, float)) and (not isinstance(threshold, float) or math.isfinite(threshold)):
+        return {"feature": metric or "ui_qa_check", "op": ">", "value": threshold}
+    return {"feature": metric or "ui_qa_violation", "op": ">", "value": 0}
+
+
+def format_reharness_qualification(
+    report: dict[str, Any],
+    skill_name: str = "lab-ui-build",
+    *,
+    prev_sha256: str = "0" * 64,
+    qualification_id: str | None = None,
+    trigger_run_ref: str | None = None,
+    repo_root: Path | None = None,
+    skill_commit: str | None = None,
+    skill_blob_sha: str | None = None,
+) -> dict[str, Any]:
+    """Emit a strict reharness-qualification/v1 row conforming to verify_reharness_qualifications.py."""
+    trace = _load_trace_helper()
+    passed = bool(report.get("passed"))
+    target_name = Path(str(report.get("target") or "unknown")).name or "unknown"
+    is_live = report.get("schema") == "ui-qa-gate-live-report/v2"
+    applies_when = [
+        {
+            "feature": "ui_surface_live_url" if is_live else "ui_surface_static_bundle",
+            "op": "==",
+            "value": True,
+        }
+    ]
+    falsified_when = [
+        _violation_to_predicate(v)
+        for v in (report.get("violations") or [])[:16]
+        if isinstance(v, dict)
+    ] or [{"feature": "unknown_badge_ratio", "op": ">", "value": 0.05}]
+    outcome_tag = "pass" if passed else "failure"
+    if not qualification_id:
+        seed = json.dumps(
+            {
+                "skill": skill_name,
+                "target": str(report.get("target") or ""),
+                "passed": passed,
+                "falsified_when": falsified_when,
+                "prev_sha256": prev_sha256,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        qualification_id = f"qual:ui:{skill_name}:{hashlib.sha256(seed).hexdigest()[:12]}"
+    run_ref = trigger_run_ref or f"qa_gate:{outcome_tag}:{target_name}"
+    return trace.build_qualification_row(
+        qualification_id=qualification_id,
+        prev_sha256=prev_sha256,
+        skill_path=skill_name,
+        skill_commit=skill_commit,
+        skill_blob_sha=skill_blob_sha,
+        trigger_run_ref=run_ref,
+        applies_when=applies_when,
+        falsified_when=falsified_when,
+        scope_narrowing=(
             "Require question-to-representation routing (agent-viz) and explicit state taxonomy "
             "(0 / unmeasured / stale / failed / observed) before rendering key-value collections."
         ),
-    }
+        repo_root=repo_root,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -310,6 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-unknown-ratio", type=float, default=0.05)
     parser.add_argument("--max-dl-terms", type=int, default=24)
     parser.add_argument("--reharness-qual", action="store_true", help="Include ReHarness qualification payload")
+    parser.add_argument("--skill", default="lab-ui-build", help="Skill name/path for ReHarness qualification")
+    parser.add_argument("--prev-sha256", default="0" * 64, help="Previous chain SHA-256 for ReHarness row")
     args = parser.parse_args(argv)
 
     parsed = urlparse(args.target)
@@ -327,7 +417,9 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if args.reharness_qual:
-        report["reharness_qualification"] = format_reharness_qualification(report)
+        report["reharness_qualification"] = format_reharness_qualification(
+            report, skill_name=args.skill, prev_sha256=args.prev_sha256
+        )
 
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0 if report["passed"] else 1

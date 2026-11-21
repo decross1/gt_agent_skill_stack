@@ -1223,7 +1223,7 @@ def _parser() -> Parser:
         subparser.add_argument("--selection", type=Path)
         subparser.add_argument("--helper-state", type=Path)
         subparser.add_argument("--service", default="brain.service")
-        subparser.add_argument("--host", default="0.0.0.0")
+        subparser.add_argument("--host", default="127.0.0.1")
         subparser.add_argument("--port", type=int, default=5180)
     return parser
 

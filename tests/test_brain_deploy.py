@@ -146,11 +146,12 @@ def install_process(proc: Path, pid: int, cwd: Path, argv: list[str], start_tick
     (process / "fd" / "7").symlink_to(f"socket:[{inode}]")
 
 
-def install_tcp(proc: Path, inode: int):
+def install_tcp(proc: Path, inode: int, *, addr_hex: str | None = None):
+    addr = addr_hex or brain_deploy._EXPECTED_TCP_ADDR.split(":", 1)[1]
     (proc / "net").mkdir(parents=True, exist_ok=True)
     (proc / "net" / "tcp").write_text(
         "  sl  local_address rem_address   st tx_queue tr tm->when retrnsmt   uid  timeout inode\n"
-        f"   0: 00000000:143C 00000000:0000 0A 00000000:00000000 00:00000000 00000000 1000 0 {inode}\n"
+        f"   0: {addr}:143C 00000000:0000 0A 00000000:00000000 00:00000000 00000000 1000 0 {inode}\n"
     )
     (proc / "net" / "tcp6").write_text(
         "  sl  local_address                         rem_address                         st tx_queue tr tm->when retrnsmt   uid  timeout inode\n"
@@ -174,7 +175,7 @@ def deployment(tmp_path):
         "/usr/bin/python3", "-I", str(installed), "serve",
         "--source", str(source), "--branch", "main",
         "--state-root", str(tmp_path / "state"), "--selection", str(selection),
-        "--host", "0.0.0.0", "--port", "5180",
+        "--host", "127.0.0.1", "--port", "5180",
     ]
     deploy_argv = [
         "/usr/bin/python3", "-I", str(installed), "deploy",
@@ -525,6 +526,8 @@ def test_systemd_units_use_only_the_installed_reviewed_launcher():
     path = (REPO / "systemd/user/brain-deploy.path").read_text()
     installed = "%h/.local/lib/brain-server/brain-launch.py"
     assert f"ExecStart=/usr/bin/python3 -I {installed} serve " in brain
+    assert "--host 127.0.0.1 --port 5180" in brain
+    assert "--host 0.0.0.0" not in brain
     assert f"ExecStart=/usr/bin/python3 -I {installed} deploy " in deploy
     assert "projects/agent_system/scripts/brain_server.py" not in brain
     assert "projects/agent_system/scripts/brain_deploy.py" not in deploy

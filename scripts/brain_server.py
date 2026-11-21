@@ -24,10 +24,12 @@ Run: python3 scripts/brain_server.py [--port 5180]
 """
 import argparse
 from io import BytesIO
+import hmac
 import json
 import os
 import re
 import selectors
+import stat
 import subprocess
 import sys
 import threading
@@ -70,6 +72,36 @@ DRAFTING_URL = f"{DRAFTING_BASE_URL}/chat/completions"
 MODEL = os.environ.get("BRAIN_LLM_MODEL", DEFAULT_DRAFTING_MODEL)
 DEFAULT_LAB_ROOT = Path("/home/decross1/projects/a_bgt_rsi")
 PID_RE = re.compile(r"^P-\d+$")
+API_TOKEN_PATH = Path.home() / ".config" / "brain-server" / "api.token"
+MAX_POST_BYTES = 1_048_576
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
+_LOOPBACK_ORIGIN_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+class _PayloadTooLarge(ValueError):
+    """Raised when POST Content-Length exceeds MAX_POST_BYTES."""
+
+
+def _expected_api_token() -> str | None:
+    env_tok = os.environ.get("BRAIN_API_TOKEN", "").strip()
+    if env_tok:
+        return env_tok
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(API_TOKEN_PATH, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid()
+                or (stat.S_IMODE(st.st_mode) & 0o077)):
+            return None
+        tok = os.read(fd, 4096).decode("utf-8", "strict").strip()
+        return tok or None
+    except (OSError, UnicodeDecodeError):
+        return None
+    finally:
+        os.close(fd)
 
 # The review UI is an assertion surface, not an authentication boundary.  Keep
 # its actor vocabulary closed so a caller cannot forge arbitrary attribution.
@@ -1336,8 +1368,47 @@ class Handler(SimpleHTTPRequestHandler):
             return parts[2]
         return None
 
-    def _body(self) -> dict:
-        n = int(self.headers.get("Content-Length", 0) or 0)
+    def _authorize_post(self) -> tuple[bool, str]:
+        # Enforce loopback + Host/Origin anti-CSRF checks, or a valid bearer token.
+        expected = _expected_api_token()
+        auth = (self.headers.get("Authorization") or "").strip() if self.headers else ""
+        if expected and auth.startswith("Bearer "):
+            presented = auth[7:].strip()
+            if presented and hmac.compare_digest(
+                presented.encode("utf-8"), expected.encode("utf-8")
+            ):
+                return True, ""
+        addr = getattr(self, "client_address", None)
+        client_ip = str(addr[0]) if isinstance(addr, tuple) and addr else "127.0.0.1"
+        if client_ip not in _LOOPBACK_HOSTS:
+            return False, "non-loopback POST requires bearer token"
+        raw_host = (self.headers.get("Host") or "").strip() if self.headers else ""
+        if raw_host:
+            try:
+                host_name = (urlsplit(f"//{raw_host}").hostname or "").lower()
+            except ValueError:
+                return False, "non-loopback Host header rejected"
+            if host_name not in _LOOPBACK_ORIGIN_HOSTS:
+                return False, "non-loopback Host header rejected"
+        origin = (self.headers.get("Origin") or "").strip() if self.headers else ""
+        if origin:
+            try:
+                origin_host = (urlsplit(origin).hostname or "").lower()
+            except ValueError:
+                return False, "cross-origin POST rejected"
+            if origin_host not in _LOOPBACK_ORIGIN_HOSTS:
+                return False, "cross-origin POST rejected"
+        return True, ""
+
+    def _body(self) -> dict | None:
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            return None
+        if n < 0:
+            return None
+        if n > MAX_POST_BYTES:
+            raise _PayloadTooLarge("request body too large")
         if not n:
             return {}
         try:
@@ -1429,11 +1500,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self._send(404, {"error": "no route"})
         except GemmaError as e:
             return self._send(503, {"error": str(e)})
+        except (BrokenPipeError, ConnectionError):
+            return
         except Exception:  # noqa: BLE001 — never leak a stack/internal to the client
             print(f"do_GET: unhandled error on {self.path}", file=sys.stderr)
             return self._send(500, {"error": "internal error"})
 
     def do_POST(self):
+        auth_ok, auth_err = self._authorize_post()
+        if not auth_ok:
+            return self._send(403, {"error": auth_err})
         parts = self.path.strip("/").split("/")  # ['api','proposal','P-NNN','action']
         pid = self._pid_from(parts)  # validated against ^P-\d+$ before any fs/argv use
         action = parts[3] if len(parts) >= 4 else ""
@@ -1451,7 +1527,12 @@ class Handler(SimpleHTTPRequestHandler):
                              and review["verdict"] in ("accepted", "auto-accept"))
         if not review["eligible"] and not accepted_recovery:
             return self._send(409, {"error": review["eligibility_reason"], "review": review})
-        body = self._body()
+        try:
+            body = self._body()
+        except _PayloadTooLarge:
+            return self._send(413, {"error": "request body exceeds 1 MiB limit"})
+        except (BrokenPipeError, ConnectionError):
+            return
         if not isinstance(body, dict):
             return self._send(400, {"error": "request body must be an object"})
         try:
@@ -1533,6 +1614,8 @@ class Handler(SimpleHTTPRequestHandler):
             print(f"do_POST: proposal ledger unavailable ({type(e).__name__})", file=sys.stderr)
             return self._send(
                 503, {"error": "proposal ledger unavailable; advisory was not recorded"})
+        except (BrokenPipeError, ConnectionError):
+            return
         except Exception:  # noqa: BLE001 — never leak a stack/internal to the client
             print(f"do_POST: unhandled error on {self.path}", file=sys.stderr)
             return self._send(500, {"error": "internal error"})
