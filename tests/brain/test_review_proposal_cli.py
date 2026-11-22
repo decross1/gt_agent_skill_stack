@@ -321,3 +321,57 @@ def test_bad_basis_rejected_and_writes_nothing(cli_env):
                "--note", "x", "--basis", "fabricated", seed=[OPEN_ROW])
     assert proc.returncode != 0
     assert len(_outcome_lines(ledger)) == 1  # only the seeded row remains
+
+
+DRAFT_ROW = {
+    **OPEN_ROW,
+    "proposal_id": "P-902",
+    "status": "draft",
+}
+
+
+def test_promote_draft_human_succeeds_stamps_channel_and_enables_verdict(cli_env):
+    run, ledger = cli_env
+    proc = run("--proposal-id", "P-902", "--promote-draft",
+               "--note", "human verified scope", seed=[DRAFT_ROW], actor="derrick")
+    assert proc.returncode == 0
+    payload = json.loads(proc.stdout)
+    assert payload["ok"] is True and payload["promoted"] is True
+    assert payload["status"] == "open" and payload["promotion_source"] == "human:cli"
+
+    rows = _outcome_lines(ledger)
+    assert len(rows) == 2
+    promo = rows[-1]
+    assert promo["status"] == "open"
+    assert promo["agent_id"] == "human:cli"
+    assert promo["promotion_source"] == "human:cli"
+    assert promo["actor"]["id"] == "derrick" and promo["actor"]["type"] == "human"
+    assert "verdict" not in promo and "title" not in promo
+
+    again = run("--proposal-id", "P-902", "--promote-draft", actor="derrick")
+    assert again.returncode == 4
+    verdict = run("--proposal-id", "P-902", "--verdict", "accept",
+                  "--note", "ship", actor="derrick")
+    assert verdict.returncode == 0
+
+
+def test_promote_draft_rejects_agent_actor_and_invalid_combinations(cli_env):
+    run, ledger = cli_env
+    proc_agent = run("--proposal-id", "P-902", "--promote-draft",
+                     seed=[DRAFT_ROW], actor="oracle")
+    assert proc_agent.returncode == 2
+    assert len(_outcome_lines(ledger)) == 1
+
+    proc_both = run("--proposal-id", "P-902", "--promote-draft", "--verdict", "accept",
+                    actor="derrick")
+    assert proc_both.returncode == 2
+    proc_basis = run("--proposal-id", "P-902", "--promote-draft", "--basis", "amended",
+                     actor="derrick")
+    assert proc_basis.returncode == 2
+    assert len(_outcome_lines(ledger)) == 1
+
+    proc_open = run("--proposal-id", "P-901", "--promote-draft",
+                    seed=[OPEN_ROW], actor="derrick")
+    assert proc_open.returncode == 4
+    proc_missing = run("--proposal-id", "P-404", "--promote-draft", actor="derrick")
+    assert proc_missing.returncode == 3

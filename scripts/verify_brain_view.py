@@ -38,7 +38,8 @@ import project_map as pm  # noqa: E402
 
 TOP_KEYS = {"schema_version", "generated_at", "repo", "consumer", "window",
             "status_strip", "inbox", "attention", "agents", "skills", "matrix", "contracts",
-            "loop", "timeline", "incidents", "rules", "attribution", "days"}
+            "loop", "timeline", "incidents", "rules", "attribution",
+            "reharness_qualifications", "days"}
 ATTENTION_KEYS = {"framework_actions", "external_acknowledgements",
                   "external_groups", "backlog_history", "totals", "authority_note"}
 INBOX_KINDS = {"gate_verdict", "proposal_review", "candidate_review",
@@ -157,6 +158,17 @@ def check_schema(s: dict) -> None:
           and isinstance(attention.get("totals"), dict)
           and isinstance(attention.get("authority_note"), str),
           f"keys={sorted(attention)}")
+    rq = s.get("reharness_qualifications") or {}
+    check("schema: reharness_qualifications",
+          isinstance(rq, dict)
+          and rq.get("status") in {"absent", "empty", "verified", "invalid"}
+          and isinstance(rq.get("present"), bool)
+          and isinstance(rq.get("row_count"), int) and rq["row_count"] >= 0
+          and isinstance(rq.get("valid_count"), int) and rq["valid_count"] >= 0
+          and rq.get("valid") in (None, True, False)
+          and isinstance(rq.get("qualified_skills"), list)
+          and isinstance(rq.get("errors"), list),
+          f"rq={rq}")
     external = lists["external_acknowledgements"] or []
     bad_external = [i.get("id") for i in external
                     if i.get("actionable") is not False

@@ -151,6 +151,7 @@ _map_cache = {"mono": 0.0, "data": None}
 # Its work has an explicit resource ceiling so a stale/broken local installation
 # cannot turn a dashboard poll into an unbounded filesystem or subprocess walk.
 OPS_FILE_BYTES = 1_048_576
+OPS_SUMMARY_BYTES = 4 * 1_024 * 1_024
 OPS_LOG_TAIL_BYTES = 65_536
 OPS_CURSOR_BYTES = 16 * 1_024 * 1_024
 OPS_SUBPROCESS_TIMEOUT_S = 2
@@ -411,9 +412,10 @@ def _review_summary(pid: str, proposal: dict) -> dict:
     lifecycle = ps.lifecycle_state(proposal)
     verdict = ps.final_verdict(proposal)
     eligible = lifecycle in ("open", "human-review")
+    promotable = lifecycle == "draft"
     lane = "ready" if eligible else ("candidate" if lifecycle == "draft" else "history")
     if lifecycle == "draft":
-        reason = "candidate graduation is closed; inspection only"
+        reason = "candidate graduation is closed; explicit human promotion required before review"
     elif lifecycle == "closed":
         reason = ("decision already recorded; accepted handoff recovery only"
                   if verdict in ("accepted", "auto-accept")
@@ -466,6 +468,7 @@ def _review_summary(pid: str, proposal: dict) -> dict:
         "lane": lane,
         "verdict": verdict,
         "eligible": eligible,
+        "promotable": promotable,
         "eligibility_reason": reason,
         "decision": decision,
         "evidence": evidence,
@@ -844,6 +847,35 @@ def record_verdict(pid: str, verdict: str, note: str, basis: str = "original",
     return out
 
 
+def promote_draft(pid: str, note: str = "", actor_id: str | None = None) -> dict:
+    """Explicit human-only promotion of a draft proposal to open via the blessed CLI.
+
+    The CLI acquires ProposalLedgerLock across read -> check -> append; this helper
+    must NOT pre-lock the ledger or the child subprocess will self-deadlock.
+    """
+    try:
+        actor = actor_record(actor_id)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    if actor["type"] != "human":
+        return {"ok": False, "error": "draft promotion requires a human actor (derrick)"}
+    command = [
+        sys.executable, str(CLI),
+        "--proposal-id", pid,
+        "--promote-draft",
+        "--actor", actor_id,
+        "--source", "ui",
+        "--note", note,
+    ]
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    try:
+        out = json.loads(proc.stdout.strip() or "{}")
+    except json.JSONDecodeError:
+        out = {"ok": False, "error": proc.stderr.strip() or "cli error"}
+    out["exit_code"] = proc.returncode
+    return out
+
+
 def refresh_projection() -> None:
     """Best-effort projection refresh after a framework ledger mutation (a verdict).
     Re-runs the framework-local projectors — project_pages -> project_map ->
@@ -1128,7 +1160,7 @@ def _pipeline_observation(warnings: list[str]) -> dict:
 
 
 def _projection_observation(warnings: list[str]) -> dict:
-    payload, error = _load_json_limited(SUMMARY_JSON, OPS_FILE_BYTES)
+    payload, error = _load_json_limited(SUMMARY_JSON, OPS_SUMMARY_BYTES)
     if error:
         warnings.append(f"projection summary unavailable: {error}")
         unknown = _fact(None, "unknown", "memory/brain/view/summary.json", error)
@@ -1558,8 +1590,11 @@ class Handler(SimpleHTTPRequestHandler):
         action = parts[3] if len(parts) >= 4 else ""
         if not pid:
             return self._send(404, {"error": "bad proposal id"})
-        if (len(parts) != 4 or parts[:2] != ["api", "proposal"]
-                or action not in ("discuss", "synthesize", "verdict", "handoff")):
+        is_review_route = (len(parts) == 4 and parts[:2] == ["api", "proposal"]
+                           and action in ("discuss", "synthesize", "verdict", "handoff"))
+        is_promote_route = (len(parts) == 4 and parts[:2] in (["api", "proposal"], ["api", "proposals"])
+                            and action == "promote")
+        if not (is_review_route or is_promote_route):
             return self._send(404, {"error": "no action"})
         context = _framework_review_context(pid)
         if context is None:
@@ -1568,7 +1603,14 @@ class Handler(SimpleHTTPRequestHandler):
         first = proposal["first"]
         accepted_recovery = (action == "handoff" and review["lifecycle"] == "closed"
                              and review["verdict"] in ("accepted", "auto-accept"))
-        if not review["eligible"] and not accepted_recovery:
+        if action == "promote":
+            if not review["promotable"]:
+                return self._send(
+                    409,
+                    {"error": f"only draft proposals can be promoted (currently {review['lifecycle']})",
+                     "review": review},
+                )
+        elif not review["eligible"] and not accepted_recovery:
             return self._send(409, {"error": review["eligibility_reason"], "review": review})
         try:
             body = self._body()
@@ -1648,6 +1690,29 @@ class Handler(SimpleHTTPRequestHandler):
                 except ValueError as e:
                     return self._send(409, {"error": str(e)})
                 return self._send(200, {"path": path})
+            if action == "promote":
+                raw_note = body.get("note", "")
+                if raw_note is None:
+                    raw_note = ""
+                if not isinstance(raw_note, str):
+                    return self._send(400, {"error": "note must be a string"})
+                note = raw_note.strip()
+                actor_id = body.get("actor_id")
+                try:
+                    actor = actor_record(actor_id)
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                if actor["type"] != "human":
+                    return self._send(400, {"error": "draft promotion requires a human actor (derrick)"})
+                out = promote_draft(pid, note, actor_id)
+                if not out.get("ok"):
+                    code = 409 if out.get("exit_code") == 4 else 400
+                    return self._send(code, out)
+                with _SUMMARY_LOCK:
+                    _summary_cache["data"] = None
+                    _summary_cache["mono"] = 0.0
+                _schedule_refresh()
+                return self._send(200, out)
             return self._send(404, {"error": "no action"})
         except AdvisoryCommitConflict as e:
             return self._send(409, {"error": str(e), "review": e.review})

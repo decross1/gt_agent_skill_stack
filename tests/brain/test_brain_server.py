@@ -1615,3 +1615,98 @@ def test_post_enforces_one_mib_payload_cap(brain):
     brain.seed(FW_PROP)
     code, obj = _post_with_meta("P-100", "discuss", {"message": "x"}, content_length=str(bs.MAX_POST_BYTES + 1))
     assert code == 413 and "1 MiB" in obj["error"]
+
+
+def _post_raw_path(path: str, body: dict, *, client_ip: str = "127.0.0.1",
+                   extra_headers: dict[str, str] | None = None):
+    h = bs.Handler.__new__(bs.Handler)
+    raw = json.dumps(body).encode()
+    h.path = path
+    h.client_address = (client_ip, 54321)
+    h.headers = {"Content-Length": str(len(raw)), **(extra_headers or {})}
+    h.rfile = io.BytesIO(raw)
+    captured = {}
+    h._send = lambda code, obj: captured.update(code=code, obj=obj)
+    h.do_POST()
+    return captured["code"], captured["obj"]
+
+
+def test_projection_observation_handles_multi_mib_summary_within_dedicated_cap(operations, monkeypatch):
+    padding = "x" * (bs.OPS_FILE_BYTES + 16_384)
+    bs.SUMMARY_JSON.write_text(json.dumps({
+        "generated_at": "2026-06-01T00:00:00Z",
+        "pad": padding,
+    }))
+    warnings: list[str] = []
+    obs = bs._projection_observation(warnings)
+    assert warnings == []
+    assert obs["generated_at"]["status"] == "observed"
+    assert obs["generated_at"]["value"] == "2026-06-01T00:00:00Z"
+    assert obs["age_seconds"]["status"] == "observed"
+
+    monkeypatch.setattr(bs, "OPS_SUMMARY_BYTES", 64)
+    over_warnings: list[str] = []
+    over_obs = bs._projection_observation(over_warnings)
+    assert over_obs["generated_at"]["status"] == "unknown"
+    assert any("byte_limit" in w for w in over_warnings)
+
+
+def test_review_summary_reports_promotable_only_for_drafts(brain):
+    draft = dict(FW_PROP, proposal_id="P-101", status="draft")
+    closed = dict(FW_PROP, proposal_id="P-102")
+    rejected = {
+        "timestamp": "2026-06-02T00:00:00Z", "proposal_id": "P-102",
+        "agent_id": "derrick", "verdict": "rejected", "status": "closed",
+    }
+    brain.seed(FW_PROP, draft, closed, rejected)
+    by_id = {r["proposal_id"]: r for r in bs.framework_review_records()}
+    assert by_id["P-101"]["promotable"] is True and by_id["P-101"]["eligible"] is False
+    assert by_id["P-100"]["promotable"] is False and by_id["P-100"]["eligible"] is True
+    assert by_id["P-102"]["promotable"] is False and by_id["P-102"]["eligible"] is False
+
+
+@pytest.mark.parametrize("route_prefix", ["/api/proposal", "/api/proposals"])
+def test_promote_route_human_only_promotes_draft_to_open_and_enables_review(
+        brain, monkeypatch, route_prefix):
+    draft = dict(FW_PROP, proposal_id="P-101", title="Held draft", status="draft")
+    research_draft = dict(RESEARCH_PROP, proposal_id="P-201", status="draft")
+    brain.seed(draft, FW_PROP, research_draft)
+    refreshes = []
+    monkeypatch.setattr(bs, "_schedule_refresh", lambda: refreshes.append(1))
+
+    code_csrf, _ = _post_raw_path(
+        f"{route_prefix}/P-101/promote", {"actor_id": "derrick"},
+        extra_headers={"Host": "127.0.0.1:5180", "Origin": "https://evil.example"},
+    )
+    assert code_csrf == 403
+
+    for bad_actor in (None, "oracle", "mallory", "human:ui"):
+        code_bad, _ = _post_raw_path(f"{route_prefix}/P-101/promote", {"actor_id": bad_actor})
+        assert code_bad == 400
+
+    code_res, _ = _post_raw_path(f"{route_prefix}/P-201/promote", {"actor_id": "derrick"})
+    assert code_res == 404
+    code_open, _ = _post_raw_path(f"{route_prefix}/P-100/promote", {"actor_id": "derrick"})
+    assert code_open == 409
+    assert refreshes == []
+
+    code_ok, obj = _post_raw_path(
+        f"{route_prefix}/P-101/promote",
+        {"actor_id": "derrick", "note": "ready for governed review"},
+    )
+    assert code_ok == 200 and obj["ok"] is True and obj["promoted"] is True
+    assert obj["status"] == "open" and obj["promotion_source"] == "human:ui"
+    assert refreshes == [1]
+
+    _, detail = _get("/api/proposal/P-101")
+    assert detail["review"]["lifecycle"] == "open"
+    assert detail["review"]["eligible"] is True
+    assert detail["review"]["promotable"] is False
+    code_again, _ = _post_raw_path(f"{route_prefix}/P-101/promote", {"actor_id": "derrick"})
+    assert code_again == 409
+
+    code_v, obj_v = _post("P-101", "verdict", {
+        "verdict": "accept", "note": "ship after promotion",
+        "basis": "original", "actor_id": "derrick",
+    })
+    assert code_v == 200 and obj_v["recorded"] == "accepted"

@@ -63,12 +63,16 @@ ACTORS = {
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Record a governed verdict on a brain proposal.")
+    ap = argparse.ArgumentParser(description="Record a governed verdict or explicit human draft promotion on a brain proposal.")
     ap.add_argument("--proposal-id", required=True)
-    ap.add_argument("--verdict", required=True, choices=sorted(VERDICTS))
-    ap.add_argument("--note", default="", help="decision reasoning — required to reject/needs_revision (a rejection without a reason is an opinion); optional for accept")
+    ap.add_argument("--verdict", default=None, choices=sorted(VERDICTS))
+    ap.add_argument("--promote-draft", action="store_true",
+                    help="explicitly promote a draft proposal to open (human-only; never automatic)")
+    ap.add_argument("--source", default="cli", choices=("cli", "ui"),
+                    help="human promotion channel stamped as human:<source> (used with --promote-draft)")
+    ap.add_argument("--note", default="", help="decision reasoning — required to reject/needs_revision (a rejection without a reason is an opinion); optional for accept or --promote-draft")
     ap.add_argument("--actor", required=True, choices=sorted(ACTORS),
-                    help="closed asserted identity: derrick or oracle (not cryptographically authenticated)")
+                    help="closed asserted identity: derrick or oracle (not cryptographically authenticated; --promote-draft requires derrick)")
     ap.add_argument("--basis", default="original", choices=("original", "amended"),
                     help="which draft the verdict governs: the original proposal or the synthesized amended draft")
     ap.add_argument("--accepted-body", default=None,
@@ -78,6 +82,54 @@ def main() -> None:
     if not PID_RE.match(a.proposal_id):
         print(json.dumps({"ok": False, "error": "bad proposal_id (want P-NNN)"}))
         sys.exit(2)
+    if bool(a.promote_draft) == bool(a.verdict):
+        print(json.dumps({"ok": False, "error": "specify exactly one of --verdict or --promote-draft"}))
+        sys.exit(2)
+
+    if a.promote_draft:
+        if ACTORS[a.actor]["type"] != "human":
+            print(json.dumps({"ok": False, "error": "draft promotion requires a human actor (derrick)"}))
+            sys.exit(2)
+        if a.accepted_body is not None or a.basis != "original":
+            print(json.dumps({"ok": False, "error": "--basis/--accepted-body are not valid with --promote-draft"}))
+            sys.exit(2)
+        promotion_source = f"human:{a.source}"
+        try:
+            with ProposalLedgerLock(PROPOSALS) as ledger:
+                current = lifecycle_state(ledger.rows, a.proposal_id)
+                if current is None:
+                    print(json.dumps({"ok": False, "error": "unknown proposal"}))
+                    sys.exit(3)
+                if current != "draft":
+                    print(json.dumps({"ok": False, "error": f"not a draft (currently {current})"}))
+                    sys.exit(4)
+                out = {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "proposal_id": a.proposal_id,
+                    "supersedes_proposal_id": a.proposal_id,
+                    "agent_id": promotion_source,
+                    "actor": dict(ACTORS[a.actor]),
+                    "promotion_source": promotion_source,
+                    "promotion_note": a.note.strip(),
+                    "status": "open",
+                }
+                ledger.append([out])
+        except ProposalLedgerTimeout as e:
+            print(json.dumps({"ok": False, "error": f"io: {e}"}))
+            sys.exit(6)
+        except ProposalLedgerError as e:
+            print(json.dumps({"ok": False, "error": f"corrupt ledger: {e}"}))
+            sys.exit(7)
+        print(json.dumps({
+            "ok": True,
+            "promoted": True,
+            "status": "open",
+            "proposal_id": a.proposal_id,
+            "actor": ACTORS[a.actor],
+            "promotion_source": promotion_source,
+        }))
+        return
+
     if a.verdict != "accept" and not a.note.strip():
         print(json.dumps({"ok": False, "error": "note (reason) required to reject/needs_revision"}))
         sys.exit(5)

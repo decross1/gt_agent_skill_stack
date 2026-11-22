@@ -70,10 +70,15 @@ from project_pages import (  # noqa: E402
 )
 from validate_audit_links import parse_recorded_datetime  # noqa: E402
 from blast_radius import blast_radius  # noqa: E402  (same conservative classifier as draft triage)
+from verify_reharness_qualifications import (  # noqa: E402
+    ZERO as REHARNESS_ZERO,
+    verify_qualifications as verify_reharness_qualifications,
+)
 
 SCHEMA_VERSION = 2
 VIEW_DIR = REPO / "memory" / "brain" / "view"
 NARRATIVES = REPO / "memory" / "brain" / "narratives.jsonl"
+REHARNESS_QUALIFICATIONS = REPO / "memory" / "brain" / "reharness_qualifications.jsonl"
 CONFORMANCE = REPO / "memory" / "conformance.md"
 FW_RUN = REPO / "run_state" / "framework.run.jsonl"
 SKILLS_DIR = REPO / ".agents" / "skills"
@@ -1977,7 +1982,83 @@ def build_summary(now: datetime | None = None) -> dict:
                      "attribution ladder infers the rest and labels every "
                      "inference."),
         },
+        "reharness_qualifications": inspect_reharness_qualifications(),
         "days": build_days(),
+    }
+
+
+def inspect_reharness_qualifications(
+    ledger_path: Path | None = None,
+    repo_root: Path | None = None,
+) -> dict:
+    """Observe and verify the ReHarness qualification ledger honestly.
+
+    Uses scripts/verify_reharness_qualifications.py read-only; never fabricates
+    rows. Distinguishes absent, empty, verified, and invalid ledger states.
+    """
+    target = REHARNESS_QUALIFICATIONS if ledger_path is None else Path(ledger_path)
+    repo = REPO if repo_root is None else Path(repo_root)
+    try:
+        rel_path = str(target.resolve().relative_to(repo.resolve()))
+    except ValueError:
+        rel_path = str(target)
+
+    if not target.exists():
+        return {
+            "path": rel_path,
+            "present": False,
+            "status": "absent",
+            "row_count": 0,
+            "valid_count": 0,
+            "valid": None,
+            "qualified_skills": [],
+            "chain_tip_sha256": None,
+            "errors": [],
+        }
+
+    try:
+        raw_lines = target.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        return {
+            "path": rel_path,
+            "present": True,
+            "status": "invalid",
+            "row_count": 0,
+            "valid_count": 0,
+            "valid": False,
+            "qualified_skills": [],
+            "chain_tip_sha256": REHARNESS_ZERO,
+            "errors": [str(exc)],
+        }
+
+    row_count = sum(1 for line in raw_lines if line.strip())
+    if row_count == 0:
+        return {
+            "path": rel_path,
+            "present": True,
+            "status": "empty",
+            "row_count": 0,
+            "valid_count": 0,
+            "valid": False,
+            "qualified_skills": [],
+            "chain_tip_sha256": REHARNESS_ZERO,
+            "errors": [],
+        }
+
+    report = verify_reharness_qualifications(target, repo)
+    errors = list(report.get("errors") or [])
+    valid_count = int(report.get("valid_count") or 0)
+    is_valid = (not errors) and (valid_count == row_count) and (valid_count > 0)
+    return {
+        "path": rel_path,
+        "present": True,
+        "status": "verified" if is_valid else "invalid",
+        "row_count": row_count,
+        "valid_count": valid_count,
+        "valid": is_valid,
+        "qualified_skills": list(report.get("qualified_skills") or []),
+        "chain_tip_sha256": report.get("chain_tip_sha256") or REHARNESS_ZERO,
+        "errors": errors,
     }
 
 
@@ -2070,6 +2151,9 @@ def main() -> int:
     a = summary["attribution"]
     print(f"  attribution: agent {a['agent_rows']}/{a['total_rows']}  "
           f"skill_used {a['skill_used_rows']}/{a['total_rows']}")
+    rq = summary["reharness_qualifications"]
+    print(f"  reharness_qualifications: status={rq['status']} present={rq['present']} "
+          f"rows={rq['row_count']} valid={rq['valid_count']}")
 
     if args.dry_run:
         print("DRY RUN — nothing written.")

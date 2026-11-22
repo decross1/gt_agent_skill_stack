@@ -113,3 +113,51 @@ def test_build_qualification_row_rejects_nonconforming_predicates_and_paths(bad_
             scope_narrowing="narrow",
             repo_root=ROOT,
         )
+
+
+def test_project_summary_inspect_reharness_qualifications_honest_states(tmp_path: Path, monkeypatch):
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import project_summary as ps  # noqa: E402
+
+    trace_mod = _load("record_agent_trace_ps", DESIGN_DIR / "scripts" / "record_agent_trace.py")
+    verify_mod = _load("verify_reharness_ps", ROOT / "scripts" / "verify_reharness_qualifications.py")
+
+    absent_path = tmp_path / "missing_qualifications.jsonl"
+    res_absent = ps.inspect_reharness_qualifications(absent_path, ROOT)
+    assert res_absent["present"] is False
+    assert res_absent["status"] == "absent"
+    assert res_absent["row_count"] == 0 and res_absent["valid"] is None
+
+    ledger = tmp_path / "reharness_qualifications.jsonl"
+    ledger.write_text("", encoding="utf-8")
+    res_empty = ps.inspect_reharness_qualifications(ledger, ROOT)
+    assert res_empty["present"] is True
+    assert res_empty["status"] == "empty"
+    assert res_empty["row_count"] == 0 and res_empty["valid"] is False
+
+    row = trace_mod.build_qualification_row(
+        qualification_id="qual:ui:summary:001",
+        prev_sha256=verify_mod.ZERO,
+        skill_path=".agents/skills/agent-viz/SKILL.md",
+        trigger_run_ref="summary_telemetry_test",
+        applies_when=[{"feature": "ui_surface_static_bundle", "op": "==", "value": True}],
+        falsified_when=[{"feature": "dl_term_count", "op": ">", "value": 24}],
+        scope_narrowing="Structured table preferred.",
+        repo_root=ROOT,
+    )
+    ledger.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    res_ok = ps.inspect_reharness_qualifications(ledger, ROOT)
+    assert res_ok["status"] == "verified"
+    assert res_ok["valid"] is True and res_ok["row_count"] == 1 and res_ok["valid_count"] == 1
+    assert res_ok["chain_tip_sha256"] == row["row_sha256"]
+
+    bad = dict(row, scope_narrowing="tampered")
+    ledger.write_text(json.dumps(bad) + "\n", encoding="utf-8")
+    res_bad = ps.inspect_reharness_qualifications(ledger, ROOT)
+    assert res_bad["status"] == "invalid"
+    assert res_bad["valid"] is False and res_bad["valid_count"] == 0 and res_bad["errors"]
+
+    monkeypatch.setattr(ps, "REHARNESS_QUALIFICATIONS", absent_path)
+    summary = ps.build_summary()
+    assert summary["reharness_qualifications"]["status"] == "absent"
