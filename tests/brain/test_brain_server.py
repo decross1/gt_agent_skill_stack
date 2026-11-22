@@ -1314,6 +1314,34 @@ def test_operations_reports_only_exact_lifecycle_evidence_and_mixed_rows(operati
     assert before == after  # endpoint has no write side effect
 
 
+def test_operations_prefers_systemd_watcher_and_log_when_default_paths_active(operations, tmp_path, monkeypatch):
+    sd_log = tmp_path / "run_state" / "brain-watch-systemd.log"
+    sd_log.write_text("[2026-11-22T00:10:00Z] pipeline ok in 3.2s\n", encoding="utf-8")
+    monkeypatch.setattr(bs, "WATCH_PID", bs._DEFAULT_WATCH_PID)
+    monkeypatch.setattr(bs, "WATCH_LOG", bs._DEFAULT_WATCH_LOG)
+    monkeypatch.setattr(bs, "WATCH_SYSTEMD_LOG", sd_log)
+
+    def run_stub(argv, **_kwargs):
+        if argv and argv[0] == "systemctl":
+            return "LoadState=loaded\nActiveState=active\nMainPID=4242\n", None
+        if "rev-parse" in argv:
+            return "deadbeef\n", None
+        if "branch" in argv:
+            return "main\n", None
+        return "", None
+
+    monkeypatch.setattr(bs, "_run_bounded", run_stub)
+    bs._ops_cache["data"] = None
+    bs._ops_cache["mono"] = 0.0
+    code, body = _get("/api/operations")
+    assert code == 200
+    assert body["watcher"]["state"]["value"] == "alive"
+    assert body["watcher"]["state"]["provenance"] == "systemd:brain-watch.service"
+    assert body["watcher"]["pid"]["value"] == 4242
+    assert body["pipeline"]["last_success"]["value"] == "2026-11-22T00:10:00Z"
+    assert body["pipeline"]["tail"]["provenance"] == "run_state/brain-watch-systemd.log"
+
+
 def test_operations_rejects_recycled_live_pid_and_malformed_data(operations, monkeypatch):
     bs.WATCH_PID.write_text(f"{os.getpid()}\n")
     bs.WATCH_LOG.write_text("[not-a-time] pipeline ok in 1s\n")

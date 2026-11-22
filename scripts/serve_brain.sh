@@ -11,12 +11,12 @@
 # disconnects (good for headless boxes) and can be stopped cleanly. No daemon
 # framework, no systemd unit — just a process and a pidfile.
 #
-# Defaults to bind 0.0.0.0 (LAN-reachable) so the dynamic brain is accessible from
-# the user's other machines on a trusted home LAN without a per-start override.
-# Re-restrict to loopback with BRAIN_BIND=127.0.0.1 (env) or --bind 127.0.0.1.
+# Defaults to loopback (127.0.0.1) so the dynamic brain is never exposed on
+# 0.0.0.0 unintentionally. Opt into LAN exposure explicitly with
+# BRAIN_BIND=0.0.0.0 (env) or --bind 0.0.0.0.
 # The write-back API only POSTs to blessed, frozen-enum, argv-only CLIs stamped
 # human:ui (D-046), so it cannot be coerced into arbitrary writes; broader/public
-# network exposure beyond the trusted LAN remains the user's call.
+# network exposure beyond loopback remains the user's explicit call.
 #
 # The proposal-review loop's discussion/card features call the permanent local
 # Flash endpoint (http://127.0.0.1:30080/v1 by default); `start` runs a non-fatal
@@ -31,7 +31,7 @@ VIEW_DIR="$REPO/memory/brain/view"
 PIDFILE="${BRAIN_PIDFILE:-$REPO/run_state/brain-http.pid}"
 LOGFILE="${BRAIN_LOGFILE:-$REPO/run_state/brain-http.log}"
 PORT="${BRAIN_PORT:-5180}"
-BIND="${BRAIN_BIND:-0.0.0.0}"
+BIND="${BRAIN_BIND:-127.0.0.1}"
 BRAIN_LLM_BASE_URL="${BRAIN_LLM_BASE_URL:-http://127.0.0.1:30080/v1}"
 BRAIN_LLM_MODEL="${BRAIN_LLM_MODEL:-nvidia/Qwen3.8-Flash-Next-NVFP4}"
 export BRAIN_LLM_BASE_URL BRAIN_LLM_MODEL
@@ -62,8 +62,8 @@ Configurable via env or flags:
   BRAIN_LLM_MODEL=$BRAIN_LLM_MODEL
 
 Examples:
-  $(basename "$0") start                       # 0.0.0.0:5180 (LAN-accessible)
-  BRAIN_BIND=127.0.0.1 $(basename "$0") start  # loopback only
+  $(basename "$0") start                     # 127.0.0.1:5180 (loopback default)
+  BRAIN_BIND=0.0.0.0 $(basename "$0") start  # opt-in LAN bind
   $(basename "$0") status
   $(basename "$0") stop
 EOF

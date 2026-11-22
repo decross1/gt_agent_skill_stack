@@ -61,6 +61,10 @@ FRAMEWORK_STATE = ROOT / "run_state" / "framework.state.json"
 FRAMEWORK_RUN = ROOT / "run_state" / "framework.run.jsonl"
 WATCH_PID = ROOT / "run_state" / "brain-watch.pid"
 WATCH_LOG = ROOT / "run_state" / "brain-watch.log"
+_DEFAULT_WATCH_PID = WATCH_PID
+_DEFAULT_WATCH_LOG = WATCH_LOG
+WATCH_SYSTEMD_UNIT = "brain-watch.service"
+WATCH_SYSTEMD_LOG = ROOT / "run_state" / "brain-watch-systemd.log"
 SUMMARY_JSON = VIEW / "summary.json"
 
 DEFAULT_DRAFTING_BASE_URL = "http://127.0.0.1:30080/v1"
@@ -1013,7 +1017,42 @@ def _parse_timestamp(value: object) -> datetime | None:
     return parsed
 
 
-def _watcher_observation(warnings: list[str]) -> dict:
+def _systemd_watcher_observation(*, deadline: float | None = None) -> dict | None:
+    if not WATCH_SYSTEMD_UNIT:
+        return None
+    out, err = _run_bounded(
+        ["systemctl", "--user", "show", WATCH_SYSTEMD_UNIT, "--no-pager",
+         "--property=LoadState", "--property=ActiveState", "--property=MainPID"],
+        deadline=deadline,
+    )
+    if err or not out:
+        return None
+    props: dict[str, str] = {}
+    for line in out.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            props[k.strip()] = v.strip()
+    if props.get("LoadState") != "loaded":
+        return None
+    active_state = props.get("ActiveState", "")
+    main_pid = props.get("MainPID", "")
+    if active_state == "active" and main_pid.isdecimal() and int(main_pid) > 0:
+        return {
+            "state": _fact("alive", "observed", f"systemd:{WATCH_SYSTEMD_UNIT}",
+                           "supervised user unit is active"),
+            "pid": _fact(int(main_pid), "observed", f"systemd:{WATCH_SYSTEMD_UNIT}", "systemd MainPID"),
+        }
+    return {
+        "state": _fact(active_state or "inactive", "observed", f"systemd:{WATCH_SYSTEMD_UNIT}",
+                       f"supervised user unit state is {active_state or 'unknown'}"),
+    }
+
+
+def _watcher_observation(warnings: list[str], *, deadline: float | None = None) -> dict:
+    if WATCH_PID == _DEFAULT_WATCH_PID:
+        systemd_obs = _systemd_watcher_observation(deadline=deadline)
+        if systemd_obs is not None:
+            return systemd_obs
     raw, truncated, error = _read_limited(WATCH_PID, 128)
     if error:
         return {"state": _fact("unknown", "unknown", "run_state/brain-watch.pid",
@@ -1052,9 +1091,13 @@ def _watcher_observation(warnings: list[str]) -> dict:
 
 
 def _pipeline_observation(warnings: list[str]) -> dict:
-    text, truncated, error = _read_limited(WATCH_LOG, OPS_LOG_TAIL_BYTES, tail=True)
+    sd_log = WATCH_SYSTEMD_LOG if WATCH_LOG == _DEFAULT_WATCH_LOG else WATCH_LOG.with_name("brain-watch-systemd.log")
+    use_systemd_log = sd_log.is_file()
+    log_path = sd_log if use_systemd_log else WATCH_LOG
+    log_label = "run_state/brain-watch-systemd.log" if use_systemd_log else "run_state/brain-watch.log"
+    text, truncated, error = _read_limited(log_path, OPS_LOG_TAIL_BYTES, tail=True)
     if error:
-        unknown = _fact(None, "unknown", "run_state/brain-watch.log", f"log unavailable: {error}")
+        unknown = _fact(None, "unknown", log_label, f"log unavailable: {error}")
         return {"last_success": unknown, "last_failure": unknown}
     success = failure = None
     malformed = 0
@@ -1080,7 +1123,7 @@ def _pipeline_observation(warnings: list[str]) -> dict:
         "last_failure": _fact(failure, "observed" if failure else "unknown",
                               "bounded watcher log tail", suffix or "no parseable failure in tail"),
         "tail": _fact({"bytes_limit": OPS_LOG_TAIL_BYTES, "truncated": truncated},
-                      "observed", "run_state/brain-watch.log", "tail only"),
+                      "observed", log_label, "tail only"),
     }
 
 
@@ -1308,7 +1351,7 @@ def _build_operations_snapshot(deadline: float) -> dict:
                           f"shared wall-clock budget {OPS_TOTAL_BUDGET_S}s"),
             "server": {"alive": _fact(True, "observed", "this successful /api/operations response",
                                        "only this process/request is observed")},
-            "watcher": _watcher_observation(warnings),
+            "watcher": _watcher_observation(warnings, deadline=deadline),
             "pipeline": _pipeline_observation(warnings),
             "projection": _projection_observation(warnings),
             "cursors": _cursor_observation(warnings, deadline=deadline),
