@@ -5,11 +5,14 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
+Slice=lab-aux.slice
 WorkingDirectory=%h/projects/agent_system
 ExecStart=/usr/bin/python3 %h/projects/agent_system/scripts/watch_brain.py
 Restart=on-failure
 RestartSec=30s
+MemoryHigh=768M
 MemoryMax=1G
+OOMPolicy=kill
 KillMode=control-group
 StandardOutput=append:%h/projects/agent_system/run_state/brain-watch-systemd.log
 StandardError=append:%h/projects/agent_system/run_state/brain-watch-systemd.log

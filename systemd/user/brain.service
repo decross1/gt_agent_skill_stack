@@ -5,6 +5,10 @@ StartLimitBurst=3
 
 [Service]
 Type=simple
+Slice=lab-aux.slice
+MemoryHigh=1G
+MemoryMax=1536M
+OOMPolicy=kill
 WorkingDirectory=%h/projects/agent_system
 ExecStart=/usr/bin/python3 -I %h/.local/lib/brain-server/brain-launch.py serve --source %h/projects/agent_system --branch main --state-root %h/.local/state/brain-server --selection %h/.local/state/brain-server/active-release.json --host 127.0.0.1 --port 5180
 Restart=on-failure
