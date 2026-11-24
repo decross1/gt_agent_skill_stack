@@ -50,7 +50,7 @@ GOV_STATES = {"ok", "drift", "healed", "new", "untested", "by_design",
               "firewall_violation"}
 DONE_CHECKS = {"pass", "fail", "inconclusive", "freeform", "unverified", "pending"}
 LOOP_STATES = {"active", "half-dormant", "dormant"}
-AGENT_KINDS = {"dev", "runtime", "human"}
+AGENT_KINDS = {"dev", "runtime", "human", "steward"}
 EVIDENCE = {"explicit", "mixed", "inferred"}
 D042_BY_DESIGN = {"orchestrate", "experiment", "repro-check", "plan-research"}
 # The dashboard map is the agent <-> skill layer; mechanical graph kinds must
@@ -234,7 +234,8 @@ def check_cross(s: dict, consumer: Path | None) -> None:
           got_drafts == want_drafts, f"inbox={got_drafts} rederived={want_drafts}")
 
     skill_mds = sorted((ps.REPO / ".agents" / "skills").glob("*/SKILL.md"))
-    check("cross: len(skills) == 24", len(s["skills"]) == 24 == len(skill_mds),
+    check("cross: len(skills) == disk skills (>=24)",
+          len(s["skills"]) == len(skill_mds) and len(skill_mds) >= 24,
           f"summary={len(s['skills'])} dirs={len(skill_mds)}")
     rt_disk = sum(1 for p in skill_mds
                   if re.search(r"^runtime-safe:\s*true\b", p.read_text()[:600], re.M))

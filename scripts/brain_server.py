@@ -1391,6 +1391,16 @@ def _build_operations_snapshot(deadline: float) -> dict:
             "repo": _repo_observation(deadline=deadline), "warnings": warnings}
 
 
+def _invalidate_caches() -> None:
+    """Invalidate summary, map, and operations caches after a governed mutation."""
+    with _SUMMARY_LOCK:
+        _summary_cache["data"] = None
+        _summary_cache["mono"] = 0.0
+        _map_cache["data"] = None
+        _map_cache["mono"] = 0.0
+    _ops_cache["mono"] = 0.0
+
+
 def operations_snapshot() -> dict:
     """Return a cached/single-flight bounded observation pass; never writes state."""
     now = time.monotonic()
@@ -1670,10 +1680,12 @@ class Handler(SimpleHTTPRequestHandler):
                     except Exception:  # noqa: BLE001 — accepted row is already durable
                         out["handoff_status"] = "pending"
                         out["handoff_recovery"] = "retry POST /api/proposal/<id>/handoff"
+                        _invalidate_caches()
                         _schedule_refresh()
                         return self._send(202, out)
                 # Any successful verdict changes the open set — refresh the static
                 # projection so the dashboard inbox/loop match the live queue.
+                _invalidate_caches()
                 _schedule_refresh()
                 return self._send(200, out)
             if action == "handoff":
@@ -1708,9 +1720,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not out.get("ok"):
                     code = 409 if out.get("exit_code") == 4 else 400
                     return self._send(code, out)
-                with _SUMMARY_LOCK:
-                    _summary_cache["data"] = None
-                    _summary_cache["mono"] = 0.0
+                _invalidate_caches()
                 _schedule_refresh()
                 return self._send(200, out)
             return self._send(404, {"error": "no action"})

@@ -344,7 +344,7 @@ main { min-height:calc(100vh - 150px); grid-template-columns:minmax(270px,320px)
       </label>
       <div class="list-actions"><button class="btn" type="button" id="refresh-review">Refresh records</button></div>
       <div class="catalog-counts" id="catalog-counts" role="status" aria-live="polite">loading counts…</div>
-      <div class="catalog-counts">Held candidates are inspection-only; candidate graduation is closed.</div>
+      <div class="catalog-counts">Autonomous candidate graduation is closed; explicit human (derrick) promotion to open is available for held drafts.</div>
     </div>
     <div id="listbody"><div class="pitem muted">loading…</div></div>
     <div class="catalog-source">Catalog: GET /api/proposals · framework records · catalog/detail identity checked before decision controls are enabled</div>
@@ -698,7 +698,7 @@ function renderDetail(d) {
           renderThread(disc) +
           (eligible ? '<div class="composer">' +
             '<textarea id="msg" placeholder="Ask a question or raise a worry — e.g. None of these look clean… / What if we…"></textarea>' +
-            '<button class="btn primary" id="send">Ask Gemma</button>' +
+            '<button class="btn primary" id="send">Ask Flash</button>' +
           '</div><div class="err" id="discuss-err"></div>' :
           '<div class="empty-note">Advisory discussion is unavailable for this ineligible record.</div>') +
         '</div>' +
@@ -753,6 +753,7 @@ function renderDecide() {
   const review = currentDetail && currentDetail.review;
   if (!review || review.eligible !== true) {
     const loading = !review;
+    const isPromotableDraft = !loading && review.lifecycle === "draft" && review.promotable === true;
     const v = review && review.lifecycle === "draft" ? "Held candidate" : review && review.verdict ? String(review.verdict) : "decision unavailable";
     const reject = v.indexOf("reject") >= 0;
     const accepted = review && ["accepted", "auto-accept"].includes(review.verdict);
@@ -762,7 +763,16 @@ function renderDecide() {
         esc(loading ? "Decision controls are unavailable until canonical detail loads." :
           (review.eligibility_reason || "Decision controls are unavailable.")) + '</span>' +
       '</div>' +
-      '<p class="decide-note">No decision action is available in this lifecycle state.</p>';
+      (isPromotableDraft
+        ? '<div class="decide-card" id="card-promote">' +
+            '<h4>Promote held draft to open (human: derrick)</h4>' +
+            '<div class="what">Explicit human-only promotion appends an <code>open</code> row (source: <code>human:ui</code>) so this proposal can enter governed review. Autonomous graduation remains closed.</div>' +
+            '<button class="btn primary" id="promote-draft" type="button">Promote draft to open</button>' +
+          '</div>'
+        : '<p class="decide-note">No decision action is available in this lifecycle state.</p>');
+    if (isPromotableDraft) {
+      $("promote-draft").addEventListener("click", openPromoteModal);
+    }
     return;
   }
   host.innerHTML =
@@ -870,7 +880,7 @@ async function sendMessage() {
   if (t) {
     t.insertAdjacentHTML("beforeend",
       '<div class="msg user" id="optimistic-user"><span class="who">user</span>' + esc(msg) + '</div>' +
-      '<div class="thinking" id="thinking"><span class="spin"></span>Gemma is thinking…</div>');
+      '<div class="thinking" id="thinking"><span class="spin"></span>Flash is thinking…</div>');
     scrollThread();
   }
 
@@ -1063,6 +1073,74 @@ function closeModal(scrim) {
   }
 }
 
+function openPromoteModal() {
+  if (busy) return;
+  const selection = captureSelection();
+  if (!selectionIsCurrent(selection) || !currentDetail || !currentDetail.review ||
+      currentDetail.review.lifecycle !== "draft" || currentDetail.review.promotable !== true) {
+    toast("draft promotion unavailable for this record", "bad");
+    return;
+  }
+  const proposal = currentDetail.proposal || {};
+  const scrim = document.createElement("div");
+  scrim.className = "scrim";
+  scrim._reviewContext = { selection: selection, pid: selection.pid };
+  scrim._returnFocus = document.activeElement;
+  scrim.innerHTML =
+    '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="promote-title">' +
+      '<h2 id="promote-title">Promote draft ' + esc(selection.pid) + ' to open</h2>' +
+      '<p>Human-only action (<code>derrick</code>). Appends a governed <code>status: "open"</code> row with <code>promotion_source: "human:ui"</code> so this record can be reviewed and decided.</p>' +
+      '<div class="fact"><span class="k">target</span><span class="v mono">' +
+        esc((proposal.target_type || "?") + ":" + (proposal.target || "?")) + '</span></div>' +
+      '<div class="block"><div class="label">draft change</div><div class="verbatim">' +
+        esc(proposal.change || "(missing proposal text)") + '</div></div>' +
+      '<label><input type="checkbox" id="promote-confirm"> I am Derrick (human) promoting this draft to open; this is an identity assertion only.</label>' +
+      '<textarea id="promote-note" placeholder="Optional promotion note"></textarea>' +
+      '<div class="err" id="promote-err"></div>' +
+      '<div class="modal-actions">' +
+        '<button class="btn" id="promote-cancel" type="button">Cancel</button>' +
+        '<button class="btn primary" id="promote-submit" type="button">Promote to open</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(scrim);
+  activeModal = scrim;
+  const close = () => closeModal(scrim);
+  scrim.addEventListener("click", e => { if (e.target === scrim) close(); });
+  scrim.querySelector("#promote-cancel").addEventListener("click", close);
+  scrim.querySelector("#promote-submit").addEventListener("click", async () => {
+    const errEl = scrim.querySelector("#promote-err");
+    const chk = scrim.querySelector("#promote-confirm");
+    const note = scrim.querySelector("#promote-note").value.trim();
+    errEl.textContent = "";
+    if (!chk.checked) {
+      errEl.textContent = "confirm human (derrick) identity before promoting";
+      return;
+    }
+    const submitBtn = scrim.querySelector("#promote-submit");
+    submitBtn.disabled = true;
+    setBusy(true);
+    try {
+      const res = await api("/api/proposal/" + encodeURIComponent(selection.pid) + "/promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actor_id: "derrick", note: note }),
+      });
+      if (!selectionIsCurrent(selection)) return;
+      if (!res.ok) throw new Error(res.error || "promotion rejected");
+      closeModal(scrim);
+      toast("promoted " + selection.pid + " to open", "ok");
+      await loadList();
+      selectProposal(selection.pid);
+    } catch (e) {
+      if (!selectionIsCurrent(selection)) return;
+      errEl.textContent = "promote failed: " + e.message;
+      submitBtn.disabled = false;
+    } finally {
+      if (selectionIsCurrent(selection)) setBusy(false);
+    }
+  });
+}
+
 async function submitVerdict(verdict, basis, note, actorId, scrim) {
   const errEl = scrim.querySelector("#note-err");
   errEl.textContent = "";
@@ -1143,7 +1221,7 @@ function setBusy(state, sel) {
   const send = $("send");
   if (send) {
     send.disabled = state;
-    if (sel === "#send") send.innerHTML = state ? '<span class="spin"></span>' : "Ask Gemma";
+    if (sel === "#send") send.innerHTML = state ? '<span class="spin"></span>' : "Ask Flash";
   }
   const synth = $("synthesize");
   if (synth && sel !== "#synthesize") synth.disabled = state;

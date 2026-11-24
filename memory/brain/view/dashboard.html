@@ -1009,6 +1009,15 @@ function renderLoop() {
   arr();
   seg("enacted", [["", en.rules + " rules"], ["dim", "· " + (en.skills_created + en.skills_healed) + " skills"]],
     en.rules + " rules · " + en.skills_created + " skill created · " + en.skills_healed + " healed");
+  const rq = D && D.reharness_qualifications ? D.reharness_qualifications : null;
+  if (rq) {
+    arr();
+    const rqStatus = String(rq.status || "absent");
+    const rqCls = rqStatus === "verified" ? "ok" : rqStatus === "invalid" ? "bad" : "dim";
+    const rqVal = rqStatus === "verified" ? (rq.valid_count + "/" + rq.row_count) : rqStatus;
+    seg("reharness", [[rqCls, esc(rqVal)]],
+      "ReHarness backward qualifications ledger: " + rqStatus + (rq.path ? " (" + rq.path + ")" : ""));
+  }
 }
 function openLoop() {
   const L = D.loop;

@@ -1987,6 +1987,9 @@ def build_summary(now: datetime | None = None) -> dict:
     }
 
 
+MAX_REHARNESS_BYTES = 2 * 1024 * 1024
+
+
 def inspect_reharness_qualifications(
     ledger_path: Path | None = None,
     repo_root: Path | None = None,
@@ -2003,6 +2006,19 @@ def inspect_reharness_qualifications(
     except ValueError:
         rel_path = str(target)
 
+    if target.is_symlink():
+        return {
+            "path": rel_path,
+            "present": True,
+            "status": "invalid",
+            "row_count": 0,
+            "valid_count": 0,
+            "valid": False,
+            "qualified_skills": [],
+            "chain_tip_sha256": REHARNESS_ZERO,
+            "errors": ["reharness qualification ledger must not be a symlink"],
+        }
+
     if not target.exists():
         return {
             "path": rel_path,
@@ -2017,6 +2033,19 @@ def inspect_reharness_qualifications(
         }
 
     try:
+        st = target.stat()
+        if st.st_size > MAX_REHARNESS_BYTES:
+            return {
+                "path": rel_path,
+                "present": True,
+                "status": "invalid",
+                "row_count": 0,
+                "valid_count": 0,
+                "valid": False,
+                "qualified_skills": [],
+                "chain_tip_sha256": REHARNESS_ZERO,
+                "errors": [f"reharness qualification ledger exceeds {MAX_REHARNESS_BYTES} byte cap"],
+            }
         raw_lines = target.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
         return {
