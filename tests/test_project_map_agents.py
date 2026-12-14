@@ -567,6 +567,28 @@ def test_recorded_work_encoded_byte_cap_is_enforced_inside_build_map(
     assert "cap 1 B" in error
 
 
+def test_view_verifier_checks_each_map_budget_independently(tmp_path, monkeypatch):
+    import verify_brain_view as verifier
+
+    payload = {"nodes": [], "edges": [], "work": {"label": "x" * 300_000}}
+    (tmp_path / "map_data.js").write_text("window.BRAIN_MAP = " + json.dumps(payload) + ";")
+    monkeypatch.setattr(verifier, "RESULTS", [])
+    verifier.check_map(tmp_path)
+    assert all(ok for _, ok, _ in verifier.RESULTS)
+
+    for limit, section, label in (
+        ("MAX_BYTES", pm._legacy_payload(payload), "governance"),
+        ("WORK_MAX_BYTES", payload["work"], "recorded work"),
+        ("MAX_TOTAL_BYTES", payload, "combined"),
+    ):
+        with monkeypatch.context() as patch:
+            patch.setattr(pm, limit, pm._encoded_json_bytes(section))
+            verifier.RESULTS.clear()
+            verifier.check_map(tmp_path)
+            assert [name for name, ok, _ in verifier.RESULTS if not ok] == [
+                f"map: {label} byte cap"]
+
+
 def test_emit_ignores_only_capture_timestamp_and_keeps_content_changes(
         framework, monkeypatch, tmp_path):
     raw = _rows_bytes([{"task_id": "one", "status": "first"}])

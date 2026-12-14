@@ -3,7 +3,7 @@
 
 Five check families, each an independent pass/fail (a near-miss is a fail):
   1. determinism — two in-process build_summary() calls against one clock are
-     deep-equal once generated_at is nulled.
+     deep-equal once generated_at is nulled. Map builds ignore capture clocks.
   2. schema — summary.json carries every v2 top-level key; enums hold for
      inbox kind/severity, governance.state, contracts.done_check, loop.state,
      agent kind/evidence; matrix cells resolve to known agents/skills; by_day
@@ -12,7 +12,8 @@ Five check families, each an independent pass/fail (a near-miss is a fail):
   3. cross-derivation — counts re-derived from the raw ledgers (not through
      project_summary's builders) match the emitted numbers.
   4. map_data.js (when present) — parses, no excluded mechanical node types,
-     all edge endpoints resolve, <=400 nodes, <300KB.
+     all edge endpoints resolve, governance node cap and separate byte
+     budgets for governance, recorded work and their combined payload.
   5. file parity — summary_data.js parses and deep-equals summary.json.
 
 Run with BRAIN_CONSUMER_ROOT set (same resolution as the generator). Exit 0
@@ -57,7 +58,6 @@ D042_BY_DESIGN = {"orchestrate", "experiment", "repro-check", "plan-research"}
 # not leak into it.
 MAP_EXCLUDED_TYPES = {"apparatus_event", "orchestrator_event", "llm_call",
                       "iteration", "stage", "run_log_entry"}
-MAP_MAX_NODES, MAP_MAX_BYTES = 400, 300_000
 
 # --- dynamic proposal-review feature (D-046 human-write-back) ---------------
 # Every "card" entry the brain UI persists to proposal_cards.jsonl must carry
@@ -312,8 +312,14 @@ def check_map(view_dir: Path) -> None:
         (e.get("src") or e.get("source") or e.get("from")) in ids
         and (e.get("dst") or e.get("target") or e.get("to")) in ids)]
     check("map: all edge endpoints resolve", not dangling, f"dangling={len(dangling)}")
-    check("map: <=400 nodes", len(nodes) <= MAP_MAX_NODES, f"nodes={len(nodes)}")
-    check("map: <300KB", p.stat().st_size < MAP_MAX_BYTES, f"bytes={p.stat().st_size}")
+    check("map: governance node cap", len(nodes) <= pm.MAX_NODES, f"nodes={len(nodes)}")
+    for label, section, cap in (
+        ("governance", pm._legacy_payload(payload), pm.MAX_BYTES),
+        ("recorded work", payload.get("work", {}), pm.WORK_MAX_BYTES),
+        ("combined", payload, pm.MAX_TOTAL_BYTES),
+    ):
+        size = pm._encoded_json_bytes(section)
+        check(f"map: {label} byte cap", size < cap, f"bytes={size} limit={cap}")
 
 
 def check_proposal_cards() -> None:
@@ -416,11 +422,10 @@ def main() -> int:
     b1, b2 = ps.build_summary(now), ps.build_summary(now)
     check("determinism: double build deep-equal (generated_at nulled)",
           dict(b1, generated_at=None) == dict(b2, generated_at=None))
-    # project_map is now a request-time projection too (GET /api/map) — same
-    # determinism contract. build_map() stamps its own generated_at, so null it.
+    # Use the same capture-clock exclusions as the map writer.
     m1, m2 = pm.build_map(), pm.build_map()
-    check("determinism: map double build deep-equal (generated_at nulled)",
-          dict(m1, generated_at=None) == dict(m2, generated_at=None))
+    check("determinism: map double build deep-equal (capture clocks excluded)",
+          pm._without_volatile_capture_times(m1) == pm._without_volatile_capture_times(m2))
 
     json_path = args.view_dir / "summary.json"
     js_path = args.view_dir / "summary_data.js"
