@@ -106,10 +106,12 @@ of these files; the files are canonical. `DECISIONS.md` is append-only.
 ## Brain (Phase 3.5)
 
 Append-only JSONL substrate under `memory/brain/` (narratives, edges, proposals)
-plus deterministic projections to markdown pages and two single-file view pages
-in `memory/brain/view/` — `dashboard.html` + `graph.html`: status strip +
-needs-you inbox + agent↔skill cluster map (schema v2). Apparatus runtimes
-(e.g. `a_bgt_rsi`) emit JSONL; `scripts/ingest_apparatus.py` projects it into
+plus deterministic projections to markdown pages and three primary view pages
+in `memory/brain/view/`. These are Today (`dashboard.html`), Work graph
+(`graph.html`), and Skills & healing (`activity.html`). Contextual proposal inspection remains
+in `proposal_review.html`. The views cover the status strip, needs-you inbox,
+agent↔skill cluster map, recorded activity, and healing evidence (schema v2).
+Apparatus runtimes such as `a_bgt_rsi` emit JSONL. `scripts/ingest_apparatus.py` projects it into
 narratives + lineage edges; `scripts/project_pages.py` renders pages + the
 graph `index.json`; `scripts/project_summary.py` emits the dashboard data
 (`summary.json` + `summary_data.js`) and `scripts/project_map.py` emits the
@@ -119,7 +121,7 @@ firewall is strict — apparatus never reads from the brain (see `BOUNDARY.md`).
 
 Two operational scripts wrap the above with pidfile + log + lifecycle:
 
-- `scripts/serve_brain.sh` — HTTP server (default `127.0.0.1:5174`) serving
+- `scripts/serve_brain.sh` — HTTP server (default `127.0.0.1:5180`) serving
   the view pages + per-day markdown. `BRAIN_BIND=0.0.0.0` for LAN.
 - `scripts/watch_brain.sh` — pure-stdlib polling daemon that fires the
   ingest → project → render pipeline on apparatus JSONL changes

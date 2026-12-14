@@ -12,6 +12,7 @@ import pytest
 from test_ui_data_provenance import run_js
 
 VIEW = Path(__file__).resolve().parents[1] / "memory/brain/view"
+ARCHIVE = Path(__file__).resolve().parents[1] / "docs/archive/brain-ui-rubberband-2026-06"
 PAGES = ("dashboard.html", "graph.html", "activity.html", "proposal_review.html")
 DESTINATIONS = [
     ("dashboard.html", "Today"),
@@ -96,9 +97,14 @@ def test_all_destinations_use_one_shared_theme_revision():
     assert len(set(references)) == 1
 
 
+def test_design_studies_are_kept_out_of_the_served_view():
+    assert not (VIEW / "mockups").exists()
+    assert (ARCHIVE / "SPEC.md").is_file()
+
+
 @pytest.mark.parametrize("name", ("m1.html", "m2.html", "m3.html"))
 def test_historical_mockups_warn_before_the_old_visual_and_return_to_atlas(name):
-    text = (VIEW / "mockups" / name).read_text()
+    text = (ARCHIVE / name).read_text()
     notice = text.index('class="archive-notice"')
     visual = min(pos for marker in ("<header", '<section id="stage"')
                  if (pos := text.find(marker)) >= 0)
@@ -106,8 +112,12 @@ def test_historical_mockups_warn_before_the_old_visual_and_return_to_atlas(name)
     assert "Archived mockup" in text[notice:visual]
     assert "mock data" in text[notice:visual]
     assert "not live" in text[notice:visual]
-    assert 'href="../dashboard.html"' in text[notice:visual]
+    assert 'href="../../../memory/brain/view/dashboard.html"' in text[notice:visual]
     assert "Return to Atlas Today" in text[notice:visual]
+    assert "fetch(" not in text
+    assert "XMLHttpRequest" not in text
+    assert "WebSocket" not in text
+    assert "EventSource" not in text
 
 
 def test_day_destinations_are_labelled_raw_markdown_and_fail_closed():

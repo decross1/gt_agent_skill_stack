@@ -100,7 +100,8 @@ leak closed.
 The brain (Phase 3.5: `memory/brain/`, the `narrate` / `propose` /
 `review-proposal` / `brain-recall` skills, the `ingest_apparatus.py` /
 `render_brain.py` / `project_pages.py` / `regen_rules.py` scripts, the
-`dashboard.html` / `graph.html` view pages) is a **dev-time observation and
+`dashboard.html` / `graph.html` / `activity.html` view pages, with contextual
+`proposal_review.html`) is a **dev-time observation and
 reflection substrate**.
 It has a specific, narrow relationship to apparatus runtime:
 

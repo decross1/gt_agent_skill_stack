@@ -10,3 +10,25 @@
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 /* ====== END SHARED TOKENS v1 ====== */
+
+/* The shared dashboard names inherit the selected Atlas theme. */
+:root {
+  --bg-canvas: var(--bg);
+  --bg-surface-1: var(--surface);
+  --bg-surface-2: var(--surface-2);
+  --fg-primary: var(--text);
+  --fg-secondary: var(--text-dim);
+  --accent-primary: var(--accent);
+  --status-success: var(--ok);
+  --status-warning: var(--warn);
+  --status-danger: var(--bad);
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:where(table, output, code, .mono, .rmono, .catalog-count) {
+  font-variant-numeric: tabular-nums;
+}
+
+:where(pre, .table-scroll) {
+  overflow-x: auto;
+}

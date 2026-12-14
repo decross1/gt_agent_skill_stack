@@ -1,6 +1,6 @@
 # Brain deployment and restart
 
-The user-level Brain service keeps the existing backend on `0.0.0.0:5180` with
+The user-level Brain service keeps the existing backend on `127.0.0.1:5180` with
 the canonical checkout as its working directory and virtual module root. Its
 data, generated static view, local-model calls, read-only GET routes, and
 governed proposal writes retain their current paths and behavior. Deployment
@@ -26,7 +26,7 @@ out-of-band whole-file SHA-256. It binds the full 40-character commit, branch,
 canonical source, release and snapshot roots, ordered raw runtime records and
 their aggregate fingerprint, installed launcher path and bytes, and exact serve
 and deploy entrypoints. The deployment helper rechecks the descriptor hashes,
-fixed `0.0.0.0:5180` serve argv, canonical cwd, installed launcher bytes, and
+fixed `127.0.0.1:5180` serve argv, canonical cwd, installed launcher bytes, and
 the caller's exact source, helper-state, selector, and `brain.service` values
 against the deploy entrypoint before any manager command or state write. The
 launcher's outer lock serializes prepare, candidate staging, helper execution,
@@ -79,7 +79,7 @@ deployment only after one bounded observation proves all of the following:
 2. `/proc/<MainPID>` supplies a positive process start tick, the exact canonical
    cwd, and the exact serve argv from the hash-pinned manifest;
 3. all IPv4 and IPv6 listening rows for port 5180 contain exactly one listener,
-   it is the expected `0.0.0.0:5180` socket, and that socket is held only by the
+   it is the expected `127.0.0.1:5180` socket, and that socket is held only by the
    selected `MainPID` among inspectable processes;
 4. proxy-disabled, redirect-rejecting loopback GETs return HTTP 200 and the
    existing supported `/api/summary` and `/api/operations` object shapes, with

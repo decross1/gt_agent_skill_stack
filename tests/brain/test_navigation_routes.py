@@ -19,11 +19,6 @@ import brain_server as bs  # noqa: E402
 def private_view(tmp_path):
     (tmp_path / "dashboard.html").write_text("TODAY\n")
     (tmp_path / "asset.txt").write_text("static body\n")
-    archive = tmp_path / "mockups"
-    archive.mkdir()
-    for name in ("m1.html", "m2.html", "m3.html"):
-        (archive / name).write_text(name + "\n")
-    (archive / "SPEC.md").write_text("historical source notes\n")
     return tmp_path
 
 
@@ -68,15 +63,25 @@ def test_workspace_entries_redirect_to_today_on_the_same_origin(
     assert response["body"] == b""
 
 
-def test_mockup_directory_is_a_labelled_source_archive_with_atlas_return(private_view):
-    response = request(private_view, "/mockups/")
-    body = response["body"].decode()
-    assert response["code"] == 200
-    assert "Archived mockups" in body
-    assert "source-only" in body
-    assert 'href="/dashboard.html"' in body
-    for name in ("m1.html", "m2.html", "m3.html", "SPEC.md"):
-        assert f'href="{name}"' in body
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.parametrize(
+    ("path", "location"),
+    [
+        ("/mockups", "/dashboard.html"),
+        ("/mockups/", "/dashboard.html"),
+        ("/mockups/m1.html", "/dashboard.html"),
+        ("/mockups/m2.html?window=7", "/dashboard.html?window=7"),
+        ("/mockups/m3.html#stage", "/dashboard.html#stage"),
+        ("/mockups/SPEC.md", "/dashboard.html"),
+    ],
+)
+def test_retired_mockup_bookmarks_redirect_to_today(
+        private_view, path, location, method):
+    response = request(private_view, path, method)
+    assert response["code"] == 302
+    assert response["headers"]["Location"] == location
+    assert response["headers"]["Content-Length"] == "0"
+    assert response["body"] == b""
 
 
 def test_unrelated_static_get_keeps_the_standard_handler_body(private_view):
