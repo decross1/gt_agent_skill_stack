@@ -10,8 +10,8 @@
 #
 # The CANONICAL sources stay tracked: the ledgers (narratives/edges/proposals/feedback/
 # run logs/DECISIONS), the projector scripts, and the hand-written view assets
-# (*.html, map.js, ui.js, tokens.css, mockups/). This script is the single command that
-# rebuilds the projections — run it after a fresh checkout, or let watch_brain.py keep
+# (*.html, map.js, ui.js, tokens.css). Historical mockups live under docs/archive.
+# This script rebuilds the projections — run it after a fresh checkout, or let watch_brain.py keep
 # them live. The watch daemon runs the same four steps on each change.
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

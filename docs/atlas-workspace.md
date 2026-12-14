@@ -10,9 +10,10 @@ The Brain keeps its existing URLs and uses three primary destinations:
 
 The server routes both `/` and `/index.html` to `dashboard.html` on the same
 origin, carrying any query string and browser fragment through to Today. The
-`mockups/` directory and its `m1.html`–`m3.html` pages are retained as a clearly
-labelled source-only archive: their embedded values are historical mock data,
-not live Atlas status, and each page links back to Today.
+former `/mockups/` routes also redirect to Today so old bookmarks cannot render
+historical mock data as current status. The original June 2026 design studies
+and their build contract remain available in the [design archive](archive/brain-ui-rubberband-2026-06/README.md)
+outside the served Brain view.
 
 Today's dated source links are labelled **Raw Markdown**. Only the generated
 relative `YYYY-MM-DD.md` filenames are linkable; unsupported, absolute, external,
