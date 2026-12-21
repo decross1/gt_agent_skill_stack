@@ -151,8 +151,9 @@ it; they do not override it.
   (`oversight-v2-preview.service` on Spark `127.0.0.1:8794`, private Tailscale
   HTTPS `:8794`, Mode B1 read-only with passphrase unlock and in-browser
   WebAuthn Passkey registration; Gate 0 + Page 1 `Now` + complete Hourglass
-  workspace [Pages 2–3] live, Pages 4–12 in progress under canonical upstream
-  pass-through); this
+  workspace [Pages 2–3] + complete Research workspace [Pages 4–6] live via
+  canonical read-only `/api/v2/feeds/*` pass-through, Pages 7–12 in progress);
+  this
   repo owns the shared `.agents/skills/` (29 skills across 5 packs),
   canonical `design/` specs, Framework Brain (`:5180`), and `harvest → propose`
   pipeline. Consequential actions outside repository maintenance remain
