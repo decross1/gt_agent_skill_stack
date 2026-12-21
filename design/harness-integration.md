@@ -64,7 +64,7 @@ UI/UX skills do not rely on static prose alone. Every UI session feeds three com
    - `missing_css_token_count == 0` and `tabular_nums == True` (`SHARED TOKENS v1` compliance).
    - `overflow_px == 0` and semantic `<main>` / `role="tab"` / `aria-live` landmarks.
 2. When a check fails or requires human correction, `record_agent_trace.py` (or `qa_gate.py --reharness-qual`) formats a `reharness-qualification/v1` entry with machine-checkable `applies_when` and `falsified_when` predicates (`unknown_badge_ratio > 0.05`, `dl_term_count > 24`, `overflow_px > 0`).
-3. In `oracle_system`, `hourglass/reharness_lessons.py` recognizes `"ui_qa_failure"` in `OUTCOME_KINDS` so UI regressions are tracked with the same bitemporal hash-chained rigor as quantitative strategy regressions.
+3. In standalone `hourglass` (`decross1/hourglass`, split from `oracle_system` under `SCOPE-v1.2`), `hourglass/reharness_lessons.py` recognizes `"ui_qa_failure"` in `OUTCOME_KINDS` so UI regressions are tracked with the same bitemporal hash-chained rigor as quantitative strategy regressions.
 
 ### Loop B — Session Friction → `orchestrator/skill_signals.py` (`a_bgt_rsi`)
 - `KNOWN_SKILLS` in `a_bgt_rsi/orchestrator/skill_signals.py` includes `"lab-ui-plan"`, `"lab-ui-build"`, `"lab-ui-review"`, `"agent-viz"`, and `"trace-and-distill"`.

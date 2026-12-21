@@ -136,6 +136,19 @@ enter a project's runtime agent, and a **runtime-safe core** (the 6 Layer-A
 skills) that may be deliberately embedded in a spawned or runtime agent. Full
 policy in `BOUNDARY.md`.
 
+## Portfolio repositories
+
+This repo (`decross1/gt_agent_skill_stack`, local checkout `agent_system`) is
+the shared skill/design/Brain layer for three companion repositories (details in
+[`memory/projects.md`](memory/projects.md)):
+
+| Repository | Role | Primary interfaces |
+| --- | --- | --- |
+| [`oracle_system`](https://github.com/decross1/oracle_system) | Portfolio stewardship, append-only event-v2 ledger (`SCOPE-v1.3`), read-only Hourglass verification/paper handoff | Legacy Oracle Portal (loopback), Memory Cockpit (`:8765`), Co-Scientist |
+| [`hourglass`](https://github.com/decross1/hourglass) | Standalone Ring-0 trading, blind multi-asset backtesting, and lifecycle engine (`SCOPE-v1.2` / `SCOPE-v1.3`) | CLI/systemd only; zero order or promotion controls in Oversight/Portal |
+| [`a_bgt_rsi`](https://github.com/decross1/a_bgt_rsi) | Game-theory & RSI research lab + **Oversight v1** persistent read-only cross-repo portal | Lab UI (`:5173` / `:8700`), Oversight v1 (Spark `:8792`, Tailscale HTTPS `:8790` → `:8793`; v2 in development) |
+| `agent_system` (`gt_agent_skill_stack`) | Shared `.agents/skills/` (29 skills, 5 packs), canonical `design/` pack, Brain (`:5180`), `harvest → propose` | Brain UI (`127.0.0.1:5180`) |
+
 ## Roadmap
 
 End state: machine-wide project awareness — skills installed globally with

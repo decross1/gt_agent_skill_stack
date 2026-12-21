@@ -15,6 +15,12 @@ discipline.
 
 Created 2026-05-21. Plan version 1.
 
+> **Historical note (2026-12-21):** Earlier sections below retain point-in-time
+> counts (such as "24 skills" in Session/H008 notes). As of 2026-12-21 the repo
+> carries **29 skills across 5 packs** (see `.agents/PACKS.md`), and the
+> portfolio reflects the standalone `hourglass` split (`SCOPE-v1.2`/`v1.3`) and
+> Oversight v1 in `a_bgt_rsi` (see `memory/projects.md`).
+
 ---
 
 ## Charter — the framework's falsifiable claim

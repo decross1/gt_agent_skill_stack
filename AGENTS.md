@@ -133,6 +133,26 @@ When the framework is used inside a project that has its own `AGENTS.md` /
 `CLAUDE.md` contract, that contract is authoritative — these skills complement
 it; they do not override it.
 
+## Repository maintenance & portfolio context
+
+- Derrick's 2026-09-05 standing authorization (mirrored in
+  `oracle_system/AGENTS.md` Rule 5) permits Codex sessions managing
+  `agent_system` (`decross1/gt_agent_skill_stack`), `oracle_system`,
+  `a_bgt_rsi`, and (since 2026-12-06 `SCOPE-v1.2`) standalone `hourglass` to
+  modify project content and perform ordinary Git/GitHub repository maintenance
+  (branches, commits, pushes, PRs, merges) while preserving each repository's
+  data-integrity contract and unrelated worktree changes.
+- **Portfolio topology (2026-12-21):** `oracle_system` owns stewardship and
+  the append-only event-v2 ledger (`SCOPE-v1.3`); standalone `hourglass` owns
+  Ring-0 execution, blind backtesting, and `capital_mandate.json`; `a_bgt_rsi`
+  owns the Nara RSI lab (`:5173`/`:8700`) and the persistent read-only
+  **Oversight v1** portal (`ui/oversight/`, Spark `:8792`, Tailscale HTTPS
+  `:8790` → `:8793`; Oversight v2 is in development and not yet deployed); this
+  repo owns the shared `.agents/skills/` (29 skills across 5 packs),
+  canonical `design/` specs, Framework Brain (`:5180`), and `harvest → propose`
+  pipeline. Consequential actions outside repository maintenance remain
+  human-gated.
+
 ## Scope boundary
 
 This framework is primarily a **dev-time harness** — it helps a human build
