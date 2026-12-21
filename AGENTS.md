@@ -150,11 +150,10 @@ it; they do not override it.
   Tailscale HTTPS `:8790` → `:8793`) plus the live **Oversight v2 preview**
   (`oversight-v2-preview.service` on Spark `127.0.0.1:8794`, private Tailscale
   HTTPS `:8794`, Mode B1 read-only with passphrase unlock and in-browser
-  WebAuthn Passkey registration; Gate 0 + Page 1 `Now` + complete Hourglass
-  workspace [Pages 2–3] + complete Research workspace [Pages 4–6] + Memory
-  workspace [Pages 7–8] live via canonical read-only `/api/v2/feeds/*`
-  pass-through, Waves 4–5 [Pages 9–12: Systems, System Atlas] in progress);
-  this
+  WebAuthn Passkey registration; **all 12/12 pages across 5 workspaces live**
+  [`Now`, `Research`, `Hourglass` (Rule 26 read-only), `Memory`, `Systems`] via
+  canonical read-only `/api/v2/feeds/*` pass-through, ready for owner
+  walkthrough & cutover review); this
   repo owns the shared `.agents/skills/` (29 skills across 5 packs),
   canonical `design/` specs, Framework Brain (`:5180`), and `harvest → propose`
   pipeline. Consequential actions outside repository maintenance remain
