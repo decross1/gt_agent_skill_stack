@@ -35,7 +35,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1514,25 +1514,51 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         return super().send_head()
 
+    def _apply_summary_query(self, summary: dict, query_str: str) -> tuple[int, dict]:
+        if not query_str:
+            return 200, summary
+        params = parse_qs(query_str, keep_blank_values=True)
+        if set(params) != {"inbox_limit"} or len(params["inbox_limit"]) != 1:
+            return 400, {"error": "invalid query"}
+        raw = params["inbox_limit"][0].strip()
+        if not raw.isascii() or not raw.isdigit():
+            return 400, {"error": "invalid inbox_limit"}
+        limit = int(raw)
+        if limit > 5000:
+            return 400, {"error": "invalid inbox_limit"}
+        inbox = summary.get("inbox")
+        if not isinstance(inbox, list):
+            return 200, dict(summary)
+        out = dict(summary)
+        out["inbox"] = inbox[:limit]
+        out["inbox_total_count"] = len(inbox)
+        out["inbox_truncated"] = len(inbox) > limit
+        return 200, out
+
     def do_GET(self):
         # Non-API paths fall through to SimpleHTTPRequestHandler, which serves
         # ONLY out of `directory=VIEW`: translate_path() normalizes the URL and
         # strips any "..", so the static handler cannot traverse outside VIEW.
         if not self.path.startswith("/api/"):
             return super().do_GET()
-        parts = self.path.strip("/").split("/")  # ['api', ...]
+        parsed = urlsplit(self.path)
+        route = parsed.path
+        parts = route.strip("/").split("/")  # ['api', ...]
         try:
-            if self.path == "/api/summary":
+            if route == "/api/summary":
                 # Live dashboard data — computed from the ledgers now, not baked.
-                return self._send(200, current_summary())
-            if self.path == "/api/map":
+                code, payload = self._apply_summary_query(current_summary(), parsed.query)
+                return self._send(code, payload)
+            if parsed.query:
+                return self._send(404, {"error": "no route"})
+            if route == "/api/map":
                 # Live cluster-map data — computed from the ledgers now, not baked.
                 return self._send(200, current_map())
-            if self.path == "/api/operations":
+            if route == "/api/operations":
                 # Read-only, bounded local observations.  Unlike /api/summary,
                 # this intentionally does not rebuild projections or touch ledgers.
                 return self._send(200, operations_snapshot())
-            if self.path == "/api/proposals":
+            if route == "/api/proposals":
                 records = framework_review_records()
                 counts = {key: sum(row["lane"] == lane for row in records)
                           for key, lane in (("ready", "ready"), ("candidates", "candidate"),

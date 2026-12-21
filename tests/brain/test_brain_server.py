@@ -1710,3 +1710,47 @@ def test_promote_route_human_only_promotes_draft_to_open_and_enables_review(
         "basis": "original", "actor_id": "derrick",
     })
     assert code_v == 200 and obj_v["recorded"] == "accepted"
+
+
+def test_summary_optional_inbox_limit_bounds_payload_without_mutating_cache(monkeypatch):
+    sample = {
+        "schema_version": 2,
+        "generated_at": "2026-12-21T18:00:00Z",
+        "inbox": [{"id": f"i-{n}"} for n in range(5)],
+        "skills": [],
+    }
+    monkeypatch.setattr(bs, "current_summary", lambda: sample)
+
+    code_full, body_full = _get("/api/summary")
+    assert code_full == 200
+    assert len(body_full["inbox"]) == 5
+    assert "inbox_total_count" not in body_full
+
+    code_lim, body_lim = _get("/api/summary?inbox_limit=2")
+    assert code_lim == 200
+    assert [row["id"] for row in body_lim["inbox"]] == ["i-0", "i-1"]
+    assert body_lim["inbox_total_count"] == 5
+    assert body_lim["inbox_truncated"] is True
+    # Cached summary must remain unmutated for subsequent unfiltered calls
+    assert len(sample["inbox"]) == 5
+
+    code_zero, body_zero = _get("/api/summary?inbox_limit=0")
+    assert code_zero == 200
+    assert body_zero["inbox"] == []
+    assert body_zero["inbox_total_count"] == 5
+    assert body_zero["inbox_truncated"] is True
+
+    code_wide, body_wide = _get("/api/summary?inbox_limit=10")
+    assert code_wide == 200
+    assert len(body_wide["inbox"]) == 5
+    assert body_wide["inbox_truncated"] is False
+
+    for bad_path in (
+        "/api/summary?inbox_limit=-1",
+        "/api/summary?inbox_limit=abc",
+        "/api/summary?inbox_limit=5001",
+        "/api/summary?unknown=1",
+        "/api/summary?inbox_limit=1&inbox_limit=2",
+    ):
+        bad_code, _ = _get(bad_path)
+        assert bad_code == 400, f"expected 400 for {bad_path}, got {bad_code}"
