@@ -1,16 +1,18 @@
 # Product Context: Agentic Research Lab Interfaces
 
 **Status:** Canonical product brief for UI/UX planning, implementation, and review across the portfolio (`agent_system`, `oracle_system`, `a_bgt_rsi`).
-**Updated:** 2026-10-27
+**Updated:** 2026-12-21
 
 ## 1. Mission & Users
 
-The portfolio operates as an autonomous and human-stewarded research lab across four live web surfaces:
+The portfolio operates as an autonomous and human-stewarded research lab across three primary active web surfaces, plus two legacy local `oracle_system` interfaces (standalone `hourglass` execution stays strictly isolated with zero order or promotion UI controls):
 
-1. **Oracle Portal (`:8790`, `oracle_system`)** — Unified command center for cross-project continuity, 2D spatial Essence Atlas (`oracle_view`), multi-agent fleet coordination (`argon`, `codex`, `opus`, `sonnet`), quota burn envelopes, daily deltas/musings, and the 5-pipe continuity matrix.
-2. **Oracle Memory Cockpit (`:8765`, `oracle_system`)** — Append-only event ledger (`state/events.jsonl`), charter & governance status, and HOURGLASS strategy/dropbox inspection.
-3. **Nara Research Lab UI (`:5173` frontend / `:8700` backend, `a_bgt_rsi`)** — Empirical game-theoretic and recursive self-improvement (RSI) research dashboard: Now/Operations view, Evidence Ladder (`L0`→`L5`), experiment runs, and apparatus supervision.
-4. **Framework Brain (`:5180`, `agent_system`)** — Dev-time observation, skill-conformance (`harvest`), anomaly/drift detection, and proposal-review graph (`dashboard.html`, `graph.html`, `activity.html`).
+1. **Oversight v1 (`127.0.0.1:8792` Spark loopback; Tailscale HTTPS `:8790` → `:8793`, `a_bgt_rsi/ui/oversight/`)** — Current persistent read-only cross-repo portal covering Now, Lab research/operations/runtime, Oracle memory/direction/skills, and Hourglass market/monitor/version evidence. Zero write, collector, broker, or promotion endpoints. *(An Oversight v2 single-entry consolidation is currently in development and is not yet deployed.)*
+2. **Nara Research Lab UI (`:5173` frontend / `:8700` backend, `a_bgt_rsi`)** — Empirical game-theoretic and recursive self-improvement (RSI) research dashboard: Now/Operations view, Evidence Ladder (`L0`→`L5`), experiment runs, and apparatus supervision.
+3. **Framework Brain (`:5180`, `agent_system`)** — Dev-time observation, skill-conformance (`harvest`), anomaly/drift detection, and proposal-review graph (`dashboard.html`, `graph.html`, `activity.html`, plus contextual `proposal_review.html`).
+4. **Legacy local `oracle_system` surfaces** — **Oracle Portal** (loopback preview; previously `:8790`, now superseded for persistent read-only monitoring by Oversight v1) and **Oracle Memory Cockpit (`:8765`)** (read-only append-only event ledger `state/events.jsonl` and charter inspection).
+
+**Boundary:** Standalone `hourglass` (`decross1/hourglass`, `SCOPE-v1.2` / `SCOPE-v1.3`) owns Ring-0 execution, broker transport, blind backtesting, and `capital_mandate.json`. Oversight v1 and `oracle_system` consume Hourglass evidence read-only and never expose order, broker, or live-promotion controls.
 
 The primary user (the lab owner) requires **high-density visual interfaces paired with concise, proximate explanations**. Screens must make it effortless to see what agents are doing, how beliefs and memory evolve over time, what scientific experiments establish, and where human judgment or gate clearance is needed.
 
