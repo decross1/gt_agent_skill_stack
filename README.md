@@ -146,7 +146,7 @@ the shared skill/design/Brain layer for three companion repositories (details in
 | --- | --- | --- |
 | [`oracle_system`](https://github.com/decross1/oracle_system) | Portfolio stewardship, append-only event-v2 ledger (`SCOPE-v1.3`), read-only Hourglass verification/paper handoff | Legacy Oracle Portal (loopback), Memory Cockpit (`:8765`), Co-Scientist |
 | [`hourglass`](https://github.com/decross1/hourglass) | Standalone Ring-0 trading, blind multi-asset backtesting, and lifecycle engine (`SCOPE-v1.2` / `SCOPE-v1.3`) | CLI/systemd only; zero order or promotion controls in Oversight/Portal |
-| [`a_bgt_rsi`](https://github.com/decross1/a_bgt_rsi) | Game-theory & RSI research lab + **Oversight v1** production read-only portal + **Oversight v2 preview** | Lab UI (`:5173` / `:8700`), Oversight v1 (Spark `127.0.0.1:8792`, private Tailscale HTTPS `:8790` → `:8793`), Oversight v2 preview (Spark `127.0.0.1:8794`, private Tailscale HTTPS `:8794`, Mode B1 read-only w/ passphrase + WebAuthn Passkey; Gate 0 + Pages 1–3 live, Pages 4–12 in progress) |
+| [`a_bgt_rsi`](https://github.com/decross1/a_bgt_rsi) | Game-theory & RSI research lab + **Oversight v1** production read-only portal + **Oversight v2 preview** | Lab UI (`:5173` / `:8700`), Oversight v1 (Spark `127.0.0.1:8792`, private Tailscale HTTPS `:8790` → `:8793`), Oversight v2 preview (Spark `127.0.0.1:8794`, private Tailscale HTTPS `:8794`, Mode B1 read-only w/ passphrase + WebAuthn Passkey; Gate 0 + Pages 1–6 live [Now, Hourglass, Research], Pages 7–12 in progress) |
 | `agent_system` (`gt_agent_skill_stack`) | Shared `.agents/skills/` (29 skills, 5 packs), canonical `design/` pack, Brain (`:5180`), `harvest → propose` | Brain UI (`127.0.0.1:5180`) |
 
 ## Roadmap
