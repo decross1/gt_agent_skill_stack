@@ -146,8 +146,11 @@ it; they do not override it.
   the append-only event-v2 ledger (`SCOPE-v1.3`); standalone `hourglass` owns
   Ring-0 execution, blind backtesting, and `capital_mandate.json`; `a_bgt_rsi`
   owns the Nara RSI lab (`:5173`/`:8700`) and the persistent read-only
-  **Oversight v1** portal (`ui/oversight/`, Spark `:8792`, Tailscale HTTPS
-  `:8790` → `:8793`; Oversight v2 is in development and not yet deployed); this
+  **Oversight v1** portal (`ui/oversight/`, Spark `127.0.0.1:8792`, private
+  Tailscale HTTPS `:8790` → `:8793`) plus the live **Oversight v2 preview**
+  (`oversight-v2-preview.service` on Spark `127.0.0.1:8794`, private Tailscale
+  HTTPS `:8794`, Mode B1 read-only; Gate 0 + Pages 1–2 live, Pages 3–12 in
+  progress); this
   repo owns the shared `.agents/skills/` (29 skills across 5 packs),
   canonical `design/` specs, Framework Brain (`:5180`), and `harvest → propose`
   pipeline. Consequential actions outside repository maintenance remain
