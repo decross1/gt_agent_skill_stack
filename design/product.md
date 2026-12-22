@@ -13,7 +13,7 @@ The portfolio operates as an autonomous and human-stewarded research lab across 
 4. **Framework Brain (`:5180`, `agent_system`)** — Dev-time observation, skill-conformance (`harvest`), anomaly/drift detection, and proposal-review graph (`dashboard.html`, `graph.html`, `activity.html`, plus contextual `proposal_review.html`).
 5. **Legacy local `oracle_system` surfaces** — **Oracle Portal** (loopback preview; previously `:8790`, now superseded for persistent read-only monitoring by Oversight v1) and **Oracle Memory Cockpit (`:8765`)** (read-only append-only event ledger `state/events.jsonl` and charter inspection).
 
-**Boundary:** Standalone `hourglass` (`decross1/hourglass`, `SCOPE-v1.2` / `SCOPE-v1.3`) owns Ring-0 execution, broker transport, blind backtesting, and `capital_mandate.json`. Oversight v1 and `oracle_system` consume Hourglass evidence read-only and never expose order, broker, or live-promotion controls.
+**Boundary:** Standalone `hourglass` (`decross1/hourglass`, `SCOPE-v1.2`–`SCOPE-v1.4`) owns Ring-0 execution, broker transport, blind backtesting, and `capital_mandate.json` (IRS loss-only 31-day wash sale, PDT protection until `$25k` equity trade-frequency re-evaluation, ring-fenced `$100` Micro-Live Learning Lane, 8% drawdown breaker, cash floor with SGOV untouched, instant `KILL_SWITCH`). Oversight v1 and `oracle_system` consume Hourglass evidence read-only and never expose order, broker, or live-promotion controls.
 
 The primary user (the lab owner) requires **high-density visual interfaces paired with concise, proximate explanations**. Screens must make it effortless to see what agents are doing, how beliefs and memory evolve over time, what scientific experiments establish, and where human judgment or gate clearance is needed.
 

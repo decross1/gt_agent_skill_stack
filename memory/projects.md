@@ -23,7 +23,7 @@ Format:
 **Stack:** Python `>=3.11` (CI: 3.12; stdlib-first harness); vanilla JS/CSS (`SHARED TOKENS v1`, Tufte tabular density, zero external CDN).
 **Test command:** `PYTHONDONTWRITEBYTECODE=1 python3 -m oracle_harness validate && TMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider && PYTHONDONTWRITEBYTECODE=1 python3 -m oracle_harness memory-eval`
 **Notes:**
-- Normative mission, scope (`SCOPE-v1.3`, amended 2026-12-14), and authority live in `state/charter.json` and `AGENTS.md`; `state/events.jsonl` is an append-only schema-v2 bitemporal hash-chained ledger (`state/plan_draft.json` was retired under `D2b`; the charter's ratified plan remains authoritative).
+- Normative mission, scope (`SCOPE-v1.4`, amended 2026-12-22), and authority live in `state/charter.json` and `AGENTS.md`; `state/events.jsonl` is an append-only schema-v2 bitemporal hash-chained ledger (`state/plan_draft.json` was retired under `D2b`; the charter's ratified plan remains authoritative).
 - **Never sends broker orders.** Since the 2026-12-06 `SCOPE-v1.2` split, `oracle_system` holds only read-only Hourglass receipt verification, consultation, and paper-handoff audit commands (`oracle_harness/hourglass_receipt.py`, `oracle_harness/watch_reviews.py`); execution, backtesting, and `hourglass/tests/` moved to standalone `hourglass`.
 - Legacy Oracle Portal (`:8790` loopback preview) and Memory Cockpit (`:8765`) remain local/legacy surfaces; the persistent read-only cross-repo portal is **Oversight v1** in `a_bgt_rsi/ui/oversight/` (Spark `:8792`, Tailscale HTTPS `:8790` → `:8793`).
 - Local `main` is watched for runtime sync; use isolated worktrees and PRs/reviewed commits rather than casually advancing local `main`.
@@ -37,8 +37,8 @@ Format:
 **Stack:** Python (`.venv`); `hourglass/` (pure-stdlib Ring-0 kernel, policy, broker adapter, paper trader, watchdog), `backtest/` (blind firewall, DuckDB/Polars lake), `hourglass_loop/` (live transport & orchestrator).
 **Test command:** `.venv/bin/python -m unittest hourglass/tests/test_hourglass_policy.py && .venv/bin/python -m hourglass.preflight_week1 && .venv/bin/python -m pytest -q`
 **Notes:**
-- Extracted from `oracle_system` on 2026-12-06 (`SCOPE-v1.2`) and amended on 2026-12-14 (`SCOPE-v1.3`). Imports nothing from `oracle_system` or `a_bgt_rsi`.
-- `hourglass/{engine,guard}.py` are SHA-256 pinned in `hourglass/preflight_week1.py`; `state/hourglass/capital_mandate.json` governs the designated Robinhood MCP research account (full available unleveraged cash sleeve, SGOV untouched, 8% drawdown breaker, instant `state/hourglass/KILL_SWITCH` halt).
+- Extracted from `oracle_system` on 2026-12-06 (`SCOPE-v1.2`), amended on 2026-12-14 (`SCOPE-v1.3`), and amended on 2026-12-22 (`SCOPE-v1.4`). Imports nothing from `oracle_system` or `a_bgt_rsi`.
+- `hourglass/{engine,guard}.py` are SHA-256 pinned in `hourglass/preflight_week1.py`; `state/hourglass/capital_mandate.json` governs the designated Robinhood MCP research account (legal rails: IRS loss-only 31-day wash sale, PDT protection until `$25k` equity trade-frequency re-evaluation; ring-fenced `$100` Micro-Live Learning Lane, 8% drawdown breaker, cash floor with SGOV untouched, instant `state/hourglass/KILL_SWITCH` halt).
 - `hourglass/reharness_lessons.py` lives here (not in `oracle_system`).
 - Local `main` is watched for runtime sync (`hourglass_worktrees/runtime-main`); never modify pinned Ring-0 files, `capital_mandate.json`, or raw market caches casually.
 - Zero order/broker/promotion controls are exposed in Oversight or Oracle Portal; `oracle_system` and Lab Oversight v1 are read-only consumers.
