@@ -1,8 +1,4 @@
-# Runtime-safe Layer-A projection of core, as declared by BOUNDARY.md.
-# Dev-only core extensions (currently slip-ladder) stay outside these manifests.
-fallback
+# Runtime-safe Layer-A projection of core (BOUNDARY.md).
 gate-check
-resume-state
 run-log
-spawn-contract
 validate

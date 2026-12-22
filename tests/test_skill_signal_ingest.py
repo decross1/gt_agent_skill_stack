@@ -27,8 +27,8 @@ FIXTURE = REPO / "tests" / "fixtures" / "skill_signals.jsonl"
 
 # The sample skill-signal dict from the task spec (a `misuse` on `fallback`).
 SAMPLE = {
-    "signal_class": "misuse", "skill": "fallback", "agent": "nara",
-    "evidence": "switched to the fallback decoder before the primary hit its cap",
+    "signal_class": "misuse", "skill": "gate-check", "agent": "nara",
+    "evidence": "bypassed gate-check before the explicit clearance arrived",
     "task_id": "t1", "severity": "low",
 }
 
@@ -38,7 +38,7 @@ def test_project_skill_signal_narrative():
     assert narr["agent_id"] == "nara"
     assert narr["task_id"] == "t1"
     # intent names the class + skill; observed echoes class + severity.
-    assert "fallback" in narr["intent"]
+    assert "gate-check" in narr["intent"]
     assert "misuse" in narr["intent"]
     assert "signal_class=misuse" in narr["observed"]
 
@@ -62,7 +62,7 @@ def test_project_skill_signal_drift_maps_misuse_to_diverged():
     row = ia.project_skill_signal_drift(SAMPLE, lineno=3, task_id="t1")
     assert row["source"] == "runtime"
     assert row["detector"] == "runtime_selfreport"
-    assert row["skill"] == "fallback"
+    assert row["skill"] == "gate-check"
     assert row["scope"] == "framework"
     assert row["severity"] == "low"
     # misuse → diverged, but the original word is preserved in evidence.
@@ -120,9 +120,9 @@ def test_build_path_over_fixture_emits_runtime_drift_rows(tmp_path):
     # Every row is a runtime self-report, framework-scoped.
     assert all(r["source"] == "runtime" for r in rows)
     assert all(r["scope"] == "framework" for r in rows)
-    # The `misuse` fixture line (fallback) maps to diverged; the others pass through.
+    # The `misuse` fixture line (gate-check) maps to diverged; the others pass through.
     by_skill = {r["skill"]: r for r in rows}
-    assert by_skill["fallback"]["status_observed"] == "diverged"
+    assert by_skill["gate-check"]["status_observed"] == "diverged"
     assert by_skill["run-log"]["status_observed"] == "friction"
     assert by_skill["validate"]["status_observed"] == "gap"
 
@@ -294,7 +294,7 @@ def test_full_cli_dry_run_existing_outputs_are_byte_identical(tmp_path, monkeypa
     logs.mkdir(parents=True)
     state = tmp_path / "consumer" / "run_state"
     _write_jsonl(state / "skill_signals.jsonl", [
-        {"signal_class": "misuse", "skill": "fallback"},
+        {"signal_class": "misuse", "skill": "gate-check"},
     ])
     output_parent = tmp_path / "existing"
     output_parent.mkdir()
@@ -312,7 +312,7 @@ def test_full_cli_apply_preserves_valid_mapping_and_repeated_noop(tmp_path, monk
     logs.mkdir(parents=True)
     state = tmp_path / "consumer" / "run_state"
     _write_jsonl(state / "skill_signals.jsonl", [
-        {"signal_class": "misuse", "skill": "fallback", "evidence": "used another path"},
+        {"signal_class": "misuse", "skill": "gate-check", "evidence": "used another path"},
     ])
     outputs = tuple(tmp_path / "apply" / name for name in
                     ("narratives.jsonl", "edges.jsonl", "drift.jsonl"))

@@ -333,7 +333,7 @@ def _violation_to_predicate(v: dict[str, Any]) -> dict[str, Any]:
 
 def format_reharness_qualification(
     report: dict[str, Any],
-    skill_name: str = "lab-ui-build",
+    skill_name: str = "lab-ui",
     *,
     prev_sha256: str = "0" * 64,
     qualification_id: str | None = None,

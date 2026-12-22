@@ -82,18 +82,18 @@ def test_project_summary_pi_firewall_and_attribution_note(tmp_path: Path, monkey
     breached_dir = tmp_path / "pi-breached"
     breached_dir.mkdir()
     (breached_dir / "validate").symlink_to(REPO / ".agents" / "skills" / "validate")
-    (breached_dir / "ship").symlink_to(REPO / ".agents" / "skills" / "ship")
+    (breached_dir / "lab-ui").symlink_to(REPO / ".agents" / "skills" / "lab-ui")
     res_breached = ps.inspect_pi_firewall(breached_dir)
     assert res_breached["status"] == "breached"
     assert len(res_breached["violations"]) == 1
-    assert res_breached["violations"][0]["skill"] == "ship"
+    assert res_breached["violations"][0]["skill"] == "lab-ui"
 
     monkeypatch.setattr(ps, "PI_SKILLS_DIR", breached_dir)
     summary_breached = ps.build_summary()
     fw_b = summary_breached["status_strip"]["firewall"]
     assert fw_b["status"] == "breached"
     assert fw_b["violations"] >= 1
-    assert "ship" in fw_b["pi_violations"]
+    assert "lab-ui" in fw_b["pi_violations"]
     assert summary_breached["status_strip"]["system"] == "critical"
     assert "P-008" not in summary_breached["attribution"]["note"]
 

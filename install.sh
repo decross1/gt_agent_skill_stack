@@ -124,7 +124,23 @@ install_target_path() {
       filtered=$((filtered+1))
     fi
   done
-  echo "  → $installed installed, $filtered filtered out, $skipped skipped"
+  # Prune dangling symlinks pointing into our $SKILLS dir for retired skills,
+  # while leaving unrelated symlinks (e.g. scientific-literature) untouched.
+  local pruned=0
+  local skills_prefix="${SKILLS%/}/"
+  for entry in "$path"/*; do
+    [[ -L "$entry" ]] || continue
+    [[ -e "$entry" ]] && continue
+    local target; target="$(readlink "$entry" || true)"
+    case "$target" in
+      "$skills_prefix"*)
+        rm -f "$entry"
+        echo "  pruned     $(basename "$entry") (dangling symlink to retired skill)"
+        pruned=$((pruned+1))
+        ;;
+    esac
+  done
+  echo "  → $installed installed, $filtered filtered out, $skipped skipped, $pruned pruned"
   # Agent profiles (only when the target advertises an agents dir)
   if [[ -n "$agents_dir" ]]; then
     echo "Installing agent profiles into $agents_dir"
@@ -253,10 +269,20 @@ uninstall() {
   unlink_if_ours "$ROOT/.claude/skills"
   unlink_if_ours "$ROOT/.claude/agents"
   # Walk every known target path and unlink any skill symlinks we placed there.
+  local skills_prefix="${SKILLS%/}/"
   for n in "${!TARGET_PATHS[@]}"; do
     local path="${TARGET_PATHS[$n]}"
     for d in "$SKILLS"/*/; do
       unlink_if_ours "$path/$(basename "$d")"
+    done
+    # Also remove any dangling symlinks pointing into our retired skills dir.
+    for entry in "$path"/*; do
+      [[ -L "$entry" ]] || continue
+      [[ -e "$entry" ]] && continue
+      local target; target="$(readlink "$entry" || true)"
+      case "$target" in
+        "$skills_prefix"*) rm -f "$entry"; echo "  removed  $entry (dangling)" ;;
+      esac
     done
   done
   # Agent profiles, per target

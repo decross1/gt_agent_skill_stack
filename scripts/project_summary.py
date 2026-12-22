@@ -89,9 +89,9 @@ WINDOW_DEFAULT_DAYS = 7
 WINDOW_MIN_DAYS = 1
 WINDOW_MAX_DAYS = 7
 
-# D-042 (a_bgt_rsi/DECISIONS.md): these four are intentionally REFERENCED-ONLY
-# in the consumer — harvest must not re-flag them as unused.
-BY_DESIGN = {"orchestrate", "experiment", "repro-check", "plan-research"}
+# D-042 (a_bgt_rsi/DECISIONS.md): all four former referenced-only skills were
+# retired under D1b Option A (29 -> 4 skills).
+BY_DESIGN: set[str] = set()
 
 # Exact resolve-command form from a_bgt_rsi/ui/backend/human_todo.py
 # (_GATE_RESOLVE_TEMPLATE) — the sanctioned write-back channel for gates.

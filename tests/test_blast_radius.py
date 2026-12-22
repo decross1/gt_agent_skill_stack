@@ -36,10 +36,10 @@ def test_load_bearing_root_targets_are_high():
 
 
 def test_runtime_safe_core_skill_as_target_is_high():
-    # `fallback` is one of the 6 runtime-safe core skills (BOUNDARY.md). Even with
+    # `validate` is one of the 3 runtime-safe core skills (BOUNDARY.md). Even with
     # a localized target_type, naming it as the target reaches the firewall core.
-    assert br._is_runtime_safe_core("fallback") is True
-    assert br.blast_radius({"target_type": "edge", "target": "fallback"}) == "high"
+    assert br._is_runtime_safe_core("validate") is True
+    assert br.blast_radius({"target_type": "edge", "target": "validate"}) == "high"
 
 
 def test_localized_target_types_are_low():
