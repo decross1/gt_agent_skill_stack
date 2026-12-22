@@ -82,18 +82,18 @@ def test_project_summary_pi_firewall_and_attribution_note(tmp_path: Path, monkey
     breached_dir = tmp_path / "pi-breached"
     breached_dir.mkdir()
     (breached_dir / "validate").symlink_to(REPO / ".agents" / "skills" / "validate")
-    (breached_dir / "ship").symlink_to(REPO / ".agents" / "skills" / "ship")
+    (breached_dir / "lab-ui").symlink_to(REPO / ".agents" / "skills" / "lab-ui")
     res_breached = ps.inspect_pi_firewall(breached_dir)
     assert res_breached["status"] == "breached"
     assert len(res_breached["violations"]) == 1
-    assert res_breached["violations"][0]["skill"] == "ship"
+    assert res_breached["violations"][0]["skill"] == "lab-ui"
 
     monkeypatch.setattr(ps, "PI_SKILLS_DIR", breached_dir)
     summary_breached = ps.build_summary()
     fw_b = summary_breached["status_strip"]["firewall"]
     assert fw_b["status"] == "breached"
     assert fw_b["violations"] >= 1
-    assert "ship" in fw_b["pi_violations"]
+    assert "lab-ui" in fw_b["pi_violations"]
     assert summary_breached["status_strip"]["system"] == "critical"
     assert "P-008" not in summary_breached["attribution"]["note"]
 
@@ -142,3 +142,36 @@ def test_live_mailbox_and_skill_signals_ingest_and_project_read_only():
             assert "[redacted private_campaign]" in entry["intent"]
             for tok in ia._SEALED_SUBSTRINGS:
                 assert tok not in entry["intent"]
+
+
+def test_project_pages_cli_retired_writes_zero_files(tmp_path: Path, monkeypatch, capsys):
+    """D2b: running project_pages.py is a clean no-op that writes 0 files."""
+    pages_dir = tmp_path / "memory" / "brain" / "pages"
+    index_path = tmp_path / "memory" / "brain" / "view" / "index.json"
+    monkeypatch.setattr(pp, "PAGES", pages_dir)
+    monkeypatch.setattr(pp, "INDEX", index_path)
+
+    assert pp.PAGES_GENERATION_RETIRED is True
+    assert pp.main([]) == 0
+    assert pp.main(["--dry-run", "--apparatus-pages-cap", "50"]) == 0
+    out = capsys.readouterr().out
+    assert "retired (D2b)" in out
+    assert not pages_dir.exists()
+    assert not index_path.exists()
+
+
+def test_watch_brain_pipeline_excludes_project_pages(monkeypatch):
+    """D2b: watch_brain.run_pipeline runs ingest -> project_map -> project_summary -> render_brain."""
+    import watch_brain as wb  # noqa: E402
+
+    executed: list[str] = []
+
+    def fake_run_step(cmd, label):
+        executed.append(label)
+        return True, f"{label}: ok"
+
+    monkeypatch.setenv("BRAIN_AUTODRIFT", "0")
+    monkeypatch.setattr(wb, "run_step", fake_run_step)
+    assert wb.run_pipeline() is True
+    assert executed == ["ingest", "project_map", "project_summary", "render_brain"]
+    assert "project_pages" not in executed

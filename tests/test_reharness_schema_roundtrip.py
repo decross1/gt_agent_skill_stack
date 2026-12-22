@@ -51,15 +51,15 @@ def test_qa_gate_and_record_agent_trace_rows_verify_end_to_end(tmp_path: Path):
     assert clean_report["passed"] is True
 
     row1 = qa_gate.format_reharness_qualification(
-        slop_report, skill_name="lab-ui-build", prev_sha256=verify_mod.ZERO, repo_root=ROOT
+        slop_report, skill_name="lab-ui", prev_sha256=verify_mod.ZERO, repo_root=ROOT
     )
     row2 = qa_gate.format_reharness_qualification(
-        clean_report, skill_name="lab-ui-review", prev_sha256=row1["row_sha256"], repo_root=ROOT
+        clean_report, skill_name="lab-ui", prev_sha256=row1["row_sha256"], repo_root=ROOT
     )
     row3 = trace_mod.build_qualification_row(
         qualification_id="qual:ui:trace:001",
         prev_sha256=row2["row_sha256"],
-        skill_path=".agents/skills/agent-viz/SKILL.md",
+        skill_path=".agents/skills/lab-ui/SKILL.md",
         trigger_run_ref="reharness_schema_roundtrip",
         applies_when=[{"feature": "ui_surface_static_bundle", "op": "==", "value": True}],
         falsified_when=[{"feature": "dl_term_count", "op": ">", "value": 24}],
@@ -78,9 +78,7 @@ def test_qa_gate_and_record_agent_trace_rows_verify_end_to_end(tmp_path: Path):
     assert result["valid_count"] == 3
     assert result["chain_tip_sha256"] == row3["row_sha256"]
     assert {item["skill_path"] for item in result["qualified_skills"]} == {
-        ".agents/skills/lab-ui-build/SKILL.md",
-        ".agents/skills/lab-ui-review/SKILL.md",
-        ".agents/skills/agent-viz/SKILL.md",
+        ".agents/skills/lab-ui/SKILL.md",
     }
 
 
@@ -96,7 +94,7 @@ def test_build_qualification_row_rejects_nonconforming_predicates_and_paths(bad_
     with pytest.raises(ValueError):
         trace_mod.build_qualification_row(
             qualification_id="qual:bad",
-            skill_path=".agents/skills/lab-ui-build/SKILL.md",
+            skill_path=".agents/skills/lab-ui/SKILL.md",
             trigger_run_ref="neg",
             applies_when=[{"feature": "ui_surface_static_bundle", "op": "==", "value": True}],
             falsified_when=bad_pred,
@@ -106,7 +104,7 @@ def test_build_qualification_row_rejects_nonconforming_predicates_and_paths(bad_
     with pytest.raises(ValueError):
         trace_mod.build_qualification_row(
             qualification_id="qual:badpath",
-            skill_path="./.agents/skills/lab-ui-build/SKILL.md",
+            skill_path="./.agents/skills/lab-ui/SKILL.md",
             trigger_run_ref="neg",
             applies_when=[{"feature": "ui_surface_static_bundle", "op": "==", "value": True}],
             falsified_when=[{"feature": "dl_term_count", "op": ">", "value": 24}],
@@ -139,7 +137,7 @@ def test_project_summary_inspect_reharness_qualifications_honest_states(tmp_path
     row = trace_mod.build_qualification_row(
         qualification_id="qual:ui:summary:001",
         prev_sha256=verify_mod.ZERO,
-        skill_path=".agents/skills/agent-viz/SKILL.md",
+        skill_path=".agents/skills/lab-ui/SKILL.md",
         trigger_run_ref="summary_telemetry_test",
         applies_when=[{"feature": "ui_surface_static_bundle", "op": "==", "value": True}],
         falsified_when=[{"feature": "dl_term_count", "op": ">", "value": 24}],

@@ -877,9 +877,10 @@ def promote_draft(pid: str, note: str = "", actor_id: str | None = None) -> dict
 
 def refresh_projection() -> None:
     """Best-effort projection refresh after a framework ledger mutation (a verdict).
-    Re-runs the framework-local projectors — project_pages -> project_map ->
-    project_summary — so the dashboard inbox / needs-you count, the loop strip, and
-    the graph's proposal nodes reflect the just-recorded verdict. Without this, the
+    Re-runs the framework-local projectors — project_map -> project_summary
+    (static memory/brain/pages/*.md generation retired under D2b) — so the
+    dashboard inbox / needs-you count, the loop strip, and the graph's
+    proposal nodes reflect the just-recorded verdict. Without this, the
     static projection (summary_data.js) lags the live /api/proposals until the next
     regen, and the dashboard shows phantom 'open' proposals the review queue no
     longer lists.
@@ -893,7 +894,7 @@ def refresh_projection() -> None:
     via ROOT so tests pointing ROOT at a tmp dir cannot touch the real projection.
     Serialized by _REGEN_LOCK."""
     with _REGEN_LOCK:
-        for name in ("project_pages.py", "project_map.py", "project_summary.py"):
+        for name in ("project_map.py", "project_summary.py"):
             script = ROOT / "scripts" / name
             try:
                 r = subprocess.run([sys.executable, str(script)], cwd=str(ROOT),

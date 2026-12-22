@@ -24,33 +24,13 @@ agent_system/
 ├── AGENTS.md            canonical context file  (CLAUDE.md → symlink)
 ├── BOUNDARY.md          dev-time vs project-runtime scope boundary
 ├── install.sh           wires the system into Pi and/or Claude Code
-├── .agents/PACKS.md     skill-pack matrix (core / research / meta / brain / design)
+├── .agents/PACKS.md     skill-pack matrix (core / design)
 ├── design/              canonical UI/UX & visualization specs, qa_gate.py, evals
 ├── .agents/skills/      canonical skills  (.claude/skills → symlink)
-│   ├── resume-state/    resume a plan-driven project from its state file
 │   ├── gate-check/      halt at human gates / irreversible actions
 │   ├── validate/        independent pass/fail checks, never coerced
-│   ├── fallback/        explicit, time-capped, logged path switching
 │   ├── run-log/         append-only JSONL execution log
-│   ├── spawn-contract/  bounded contract for an autonomous child agent
-│   ├── slip-ladder/     bounded, logged deadline extensions
-│   ├── plan-research/   falsifiable research planning
-│   ├── investigate/     evidence-based debugging
-│   ├── code-review/     pre-merge diff review
-│   ├── health/          whole-project checkup
-│   ├── ship/            test → commit → PR
-│   ├── experiment/      log a single run to the ledger
-│   ├── auto-experiment/ unattended experiment loop under a budget
-│   ├── repro-check/     reproducibility gate
-│   ├── brain-recall/    bounded read-only brain query
-│   ├── narrate/         post-task human-readable reflection
-│   ├── propose/         file a durable improvement proposal
-│   ├── review-proposal/ route a proposal to accept/reject/human-review
-│   ├── context-save/    persist a session handoff
-│   ├── context-restore/ rebuild context on resume
-│   ├── decision-log/    durable decision record with rationale
-│   ├── orchestrate/     decompose + delegate a multi-role task
-│   └── harvest/         score the skills against a consumer's trace
+│   └── lab-ui/          consolidated UI/UX plan, build, review & trace workflow
 ├── .agents/agents/      dev agent profiles (.claude/agents → symlink)
 │   ├── planner.md       decompose, sequence, plan
 │   ├── builder.md       write, debug, land code
@@ -85,17 +65,10 @@ The script never overwrites a real file — only absent paths or existing symlin
   globally) and `CLAUDE.md` is read automatically.
 
 Two working modes:
-- **Plan execution** — for a contract-governed program with human gates:
-  `resume-state` → `gate-check` → execute task → `validate` → `run-log`.
-- **Research & build**: `plan-research` → `experiment` → `repro-check` →
-  `code-review` → `ship`, with `investigate` and `health` as needed.
-
-Begin a session with `resume-state` (planned projects) or `context-restore`
-(everything else); end with `context-save`.
-
-For a task that spans roles, the `orchestrate` skill decomposes it and delegates
-to the agent profiles in `.agents/agents/` (`planner`, `builder`,
-`experimenter`, `auditor`) — dev-time agents, see `BOUNDARY.md`.
+- **Execution discipline** (`core` pack, runtime-safe):
+  `gate-check` → execute task → `validate` → `run-log`.
+- **UI & visualization** (`design` pack, dev-time): `lab-ui` (with canonical
+  references and `qa_gate.py` in `design/`).
 
 ## Memory
 
@@ -132,7 +105,7 @@ Two operational scripts wrap the above with pidfile + log + lifecycle:
 
 The framework is primarily a **dev-time harness** — it helps build projects.
 Skills fall in two classes: **dev-only** skills (Layers B and C) that must never
-enter a project's runtime agent, and a **runtime-safe core** (the 6 Layer-A
+enter a project's runtime agent, and a **runtime-safe core** (the 3 Layer-A
 skills) that may be deliberately embedded in a spawned or runtime agent. Full
 policy in `BOUNDARY.md`.
 
@@ -147,7 +120,7 @@ the shared skill/design/Brain layer for three companion repositories (details in
 | [`oracle_system`](https://github.com/decross1/oracle_system) | Portfolio stewardship, append-only event-v2 ledger (`SCOPE-v1.3`), read-only Hourglass verification/paper handoff | Legacy Oracle Portal (loopback), Memory Cockpit (`:8765`), Co-Scientist |
 | [`hourglass`](https://github.com/decross1/hourglass) | Standalone Ring-0 trading, blind multi-asset backtesting, and lifecycle engine (`SCOPE-v1.2` / `SCOPE-v1.3`) | CLI/systemd only; zero order or promotion controls in Oversight/Portal |
 | [`a_bgt_rsi`](https://github.com/decross1/a_bgt_rsi) | Game-theory & RSI research lab + **Oversight v1** production read-only portal + **Oversight v2 preview** | Lab UI (`:5173` / `:8700`), Oversight v1 (Spark `127.0.0.1:8792`, private Tailscale HTTPS `:8790` → `:8793`, `strategies.paper` + F41 `entry_version_witness`), Oversight v2 preview (Spark `127.0.0.1:8794`, private Tailscale HTTPS `:8794`, PR #341, Mode B1 read-only w/ passphrase + WebAuthn Passkey; **all 13/13 pages across 5 workspaces live**, incl. Page 13 `Paper Pipeline` `/research/paper` & `S6-A` `Needs you` `304 → 6`) |
-| `agent_system` (`gt_agent_skill_stack`) | Shared `.agents/skills/` (29 skills, 5 packs), canonical `design/` pack, Brain (`:5180`), `harvest → propose` | Brain UI (`127.0.0.1:5180`) |
+| `agent_system` (`gt_agent_skill_stack`) | Shared `.agents/skills/` (4 skills, 2 packs), canonical `design/` pack, Brain (`:5180`; pre-Dec `rules.md` archived) | Brain UI (`127.0.0.1:5180`) |
 
 ## Roadmap
 

@@ -11,13 +11,7 @@ QA_GATE_PATH = DESIGN_DIR / "scripts" / "qa_gate.py"
 TRACE_SCRIPT_PATH = DESIGN_DIR / "scripts" / "record_agent_trace.py"
 STAGED_PORTAL_HTML = Path(__file__).resolve().parents[1] / "oracle_harness/portal_view/index.html"
 
-DESIGN_SKILLS = (
-    "agent-viz",
-    "lab-ui-build",
-    "lab-ui-plan",
-    "lab-ui-review",
-    "trace-and-distill",
-)
+DESIGN_SKILLS = ("lab-ui",)
 
 
 def _load_module(name: str, path: Path):
@@ -115,7 +109,7 @@ def test_record_agent_trace_and_qualification_helpers():
     qual = trace_mod.build_qualification_row(
         qualification_id="qual:ui:001",
         prev_sha256="0" * 64,
-        skill_path=".agents/skills/lab-ui-build/SKILL.md",
+        skill_path=".agents/skills/lab-ui/SKILL.md",
         trigger_run_ref="portal_8790_pilot",
         applies_when=[{"feature": "ui_surface_static_bundle", "op": "==", "value": True}],
         falsified_when=[{"feature": "unknown_badge_ratio", "op": ">", "value": 0.05}],

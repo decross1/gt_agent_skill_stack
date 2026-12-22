@@ -6,7 +6,6 @@ mtime/size changes. When something changes, debounces briefly to coalesce
 rapid writes from a single iteration, then runs the dev-side pipeline:
 
     scripts/ingest_apparatus.py
-    scripts/project_pages.py
     scripts/project_map.py
     scripts/project_summary.py
     scripts/render_brain.py --day <today UTC>
@@ -36,7 +35,6 @@ CONSUMER = REPO.parent / "a_bgt_rsi"
 INGEST = REPO / "scripts" / "ingest_apparatus.py"
 SCAN_DRIFT = REPO / "scripts" / "scan_drift.py"
 DRAFT_PROPOSALS = REPO / "scripts" / "draft_proposals.py"
-PROJECT_PAGES = REPO / "scripts" / "project_pages.py"
 PROJECT_MAP = REPO / "scripts" / "project_map.py"
 PROJECT_SUMMARY = REPO / "scripts" / "project_summary.py"
 RENDER_BRAIN = REPO / "scripts" / "render_brain.py"
@@ -116,7 +114,7 @@ def run_step(cmd: list[str], label: str) -> tuple[bool, str]:
 
 
 def run_pipeline(verbose: bool = False) -> bool:
-    """Run ingest → project_pages → project_map → project_summary → render_brain. Return True if all steps succeed."""
+    """Run ingest → project_map → project_summary → render_brain. Return True if all steps succeed."""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     steps = [
         ([sys.executable, str(INGEST)], "ingest"),
@@ -138,7 +136,6 @@ def run_pipeline(verbose: bool = False) -> bool:
         steps.append(([sys.executable, str(SCAN_DRIFT), "--apply"], "scan_drift"))
         steps.append(([sys.executable, str(DRAFT_PROPOSALS), "--apply"], "bubble"))
     steps += [
-        ([sys.executable, str(PROJECT_PAGES)], "project_pages"),
         ([sys.executable, str(PROJECT_MAP)], "project_map"),
         ([sys.executable, str(PROJECT_SUMMARY)], "project_summary"),
         ([sys.executable, str(RENDER_BRAIN), "--day", today], "render_brain"),
@@ -226,7 +223,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if not INGEST.exists() or not PROJECT_PAGES.exists() or not PROJECT_SUMMARY.exists() or not RENDER_BRAIN.exists():
+    if not INGEST.exists() or not PROJECT_MAP.exists() or not PROJECT_SUMMARY.exists() or not RENDER_BRAIN.exists():
         _log(
             f"error: one of the pipeline scripts is missing under {REPO / 'scripts'}"
         )

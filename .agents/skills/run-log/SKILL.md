@@ -3,97 +3,32 @@ name: run-log
 layer: A
 runtime-safe: true
 pack: core
-description: Append a structured JSONL entry recording an executed step. Use after running any plan task, experiment, validation, or significant action that should be auditable — captures timestamp, identity, status, observed vs expected, and duration to an append-only log.
+description: Append one structured JSONL record per executed step (timestamp, task_id, agent, status, expected vs observed, duration_ms) to an append-only log.
 ---
 
 # run-log
 
-Make execution auditable. Every consequential step leaves one structured line in
-an append-only log, so a run can be reconstructed, resumed, and trusted after the
-fact. An unlogged step is a step that did not provably happen.
-
-## When to use
-
-After executing a plan task, after a [[validate]] check, after a [[gate-check]]
-halt, on a state transition, and whenever a fallback or non-default path is
-taken. Logging is not optional — a task is not done until its entry is written.
+Make execution auditable. Every consequential step, validation, gate halt, or fallback selection gets its own append-only JSONL line.
 
 ## Entry shape
 
-Append one JSON object per line (JSONL) to the project's run log. Use the
-project's own schema if it defines one; otherwise this default:
+Use the project's schema if defined, otherwise:
 
 ```json
 {
   "timestamp": "<ISO 8601>",
-  "task_id": "<identifier of the step>",
-  "agent": "<who executed this step — e.g. nara, claude-code-main, human:decross1>",
-  "skill_used": "<optional: framework skill this step is part of — e.g. validate, fallback>",
+  "task_id": "<step id>",
+  "agent": "<actor, e.g. nara, codex, human:id>",
+  "skill_used": "<optional skill name>",
   "status": "started | passed | partial_pass | failed | aborted | halted | escalated | skipped",
-  "observable_expected": "<what success was defined as>",
-  "observable_actual": "<what was observed>",
-  "duration_ms": <integer>,
-  "notes": "<optional: fallback taken, gate reached, deviation>"
+  "observable_expected": "<declared criterion>",
+  "observable_actual": "<observed result>",
+  "duration_ms": 0
 }
 ```
 
-`agent` is the entity that ran the step — a runtime agent in a consumer
-system (e.g. `nara`), a dev-time agent (`claude-code-main`), or a human
-(`human:<id>`). It's how observability stitches a multi-agent run together:
-without it, the log is anonymous-by-task-id and the brain can't see "who used
-what skill, when, and to what outcome."
-
-`skill_used` is optional and present only when the step is a phase of a
-framework skill (a [[validate]] check, a [[fallback]] selection, a
-[[gate-check]] halt). Task-completion entries that aren't skill invocations
-omit it.
-
-State transitions and fallback selections get their **own** entries, not a note
-buried in another task's line.
-
-## Status values
-
-The enum above is a default that fits typical plan-execution; a project may
-extend it, but each value should mean exactly one thing.
-
-- **`started`** — execution began. Used as a separate entry when start time
-  matters (a long-running step) or when a step may be interrupted.
-- **`passed`** — done; the declared criterion ([[validate]]) was met.
-- **`partial_pass`** — done; the work itself is correct, but a declared
-  criterion was mis-specified, reported as a finding, and escalated. Allowed
-  only in the narrow sense [[validate]] defines — never as a softer word for a
-  failed run.
-- **`failed`** — done; the declared criterion was not met. The reason lives in
-  `observable_actual`, not edited or relabelled.
-- **`aborted`** — execution stopped because a hard checkpoint failed; the
-  larger unit of work is on hold pending decision.
-- **`halted`** — execution stopped at a gate; see [[gate-check]].
-- **`escalated`** — execution paused and surfaced to a human, typically for a
-  mis-specified criterion or an ambiguous outcome. Differs from `halted` in
-  that the issue is in the criterion or interpretation, not a pre-declared
-  gate.
-- **`skipped`** — not executed (e.g. a fallback branch took the step off the
-  path). Log it anyway, with the reason.
-
 ## Rules
 
-- **Append only.** Never edit or delete a past entry. A correction is a new
-  entry that references the old one.
-- **Log the failure too.** A non-passing step — `failed`, `aborted`, `halted`,
-  `escalated`, `partial_pass`, `skipped` — is logged with the same rigor as a
-  passing one. That is the point of the log.
-- **Observed, not intended.** `observable_actual` records what happened, even
-  when it diverges from the plan. The log is evidence, not a narrative.
-- **Name the agent.** Every entry carries `agent`. Anonymous logs prevent the
-  brain from attributing skill use to a specific actor, which breaks the
-  harvest → propose → rule feedback loop. Backfill via known per-file mapping
-  for entries written before this rule existed (no rewrite of history; the
-  inference is per-consumer at read time).
-- A fallback or time-cap breach is always its own logged event.
-
-## Pairing
-
-Read at session start by [[resume-state]] to reconstruct progress. The durable
-*decisions* that emerge still go to `memory/DECISIONS.md`; experiment outcomes
-to the [[experiment]] ledger. The run log is the fine-grained execution trace
-beneath both.
+- **Append-only:** never edit or delete prior lines; record corrections as new entries.
+- **Log failures honestly:** non-passing statuses (`failed`, `aborted`, `halted`, `escalated`, `skipped`) get the same rigor as passes.
+- **Observed, not intended:** record what actually happened and always name `agent`.

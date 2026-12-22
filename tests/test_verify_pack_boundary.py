@@ -1,4 +1,4 @@
-"""Composition and hostile-input controls for the four manifest profiles."""
+"""Composition and hostile-input controls for the two manifest profiles."""
 from __future__ import annotations
 import hashlib
 import json
@@ -31,12 +31,12 @@ def test_real_checkout_and_fixture_have_exact_runtime_projection(repo):
         result = verifier.verify_pack_boundary(root)
         assert result["ok"] is True
         assert {k: len(v) for k, v in result["packs"].items()} == {
-            "core": 6, "meta": 5, "research": 8, "brain": 4, "design": 5}
-        assert result["packs"]["core"] == [
-            "fallback", "gate-check", "resume-state", "run-log", "spawn-contract", "validate"]
-        assert result["total_skills"] == 29
-        assert result["manifested_skills"] == 28
-        assert result["excluded_dev_core"] == ["slip-ladder"]
+            "core": 3, "design": 1}
+        assert result["packs"]["core"] == ["gate-check", "run-log", "validate"]
+        assert result["packs"]["design"] == ["lab-ui"]
+        assert result["total_skills"] == 4
+        assert result["manifested_skills"] == 4
+        assert result["excluded_dev_core"] == []
         assert result["runtime_conformance_verified"] is False
 
 
@@ -44,13 +44,13 @@ def test_read_only_deterministic_result_binds_consumed_bytes(repo):
     before = {str(p.relative_to(repo)): p.read_bytes() for p in repo.rglob("*") if p.is_file()}
     result = verifier.verify_pack_boundary(repo)
     assert result == verifier.verify_pack_boundary(repo)
-    assert len(result["input_sha256"]) == 36
+    assert len(result["input_sha256"]) == 8
     for name, digest in result["input_sha256"].items():
         assert digest == hashlib.sha256(before[name]).hexdigest()
     assert before == {str(p.relative_to(repo)): p.read_bytes() for p in repo.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("pack", ["core", "meta", "research", "brain", "design"])
+@pytest.mark.parametrize("pack", ["core", "design"])
 def test_missing_empty_or_incomplete_manifest_fails_closed(repo, pack):
     path = repo / "packs" / (pack + ".txt")
     original = path.read_text()
@@ -60,14 +60,15 @@ def test_missing_empty_or_incomplete_manifest_fails_closed(repo, pack):
     path.write_text("# comments only\n")
     with pytest.raises(verifier.BoundaryError):
         verifier.verify_pack_boundary(repo)
-    lines = original.splitlines()
-    first = next(line for line in lines if line and not line.startswith("#"))
-    path.write_text("\n".join(line for line in lines if line != first) + "\n")
-    with pytest.raises(verifier.BoundaryError):
-        verifier.verify_pack_boundary(repo)
+    if pack == "core":
+        lines = original.splitlines()
+        first = next(line for line in lines if line and not line.startswith("#"))
+        path.write_text("\n".join(line for line in lines if line != first) + "\n")
+        with pytest.raises(verifier.BoundaryError):
+            verifier.verify_pack_boundary(repo)
 
 
-@pytest.mark.parametrize("pack", ["core", "meta", "research", "brain", "design"])
+@pytest.mark.parametrize("pack", ["core", "design"])
 def test_duplicate_manifest_entries_fail_closed(repo, pack):
     path = repo / "packs" / (pack + ".txt")
     text = path.read_text()
@@ -77,15 +78,15 @@ def test_duplicate_manifest_entries_fail_closed(repo, pack):
         verifier.verify_pack_boundary(repo)
 
 
-@pytest.mark.parametrize("entry", ["../ship", "/tmp/ship", "research/ship", "Ship", "missing-skill"])
+@pytest.mark.parametrize("entry", ["../lab-ui", "/tmp/lab-ui", "design/lab-ui", "Lab-ui", "missing-skill"])
 def test_invalid_or_unknown_manifest_entries_fail_closed(repo, entry):
-    path = repo / "packs/research.txt"
+    path = repo / "packs/design.txt"
     path.write_text(path.read_text() + entry + "\n")
     with pytest.raises(verifier.BoundaryError):
         verifier.verify_pack_boundary(repo)
 
 
-@pytest.mark.parametrize("skill", ["ship", "brain-recall", "orchestrate", "slip-ladder"])
+@pytest.mark.parametrize("skill", ["lab-ui", "ship", "brain-recall"])
 def test_dev_only_skill_cannot_enter_runtime_manifest(repo, skill):
     path = repo / "packs/core.txt"
     path.write_text(path.read_text() + skill + "\n")
@@ -94,24 +95,24 @@ def test_dev_only_skill_cannot_enter_runtime_manifest(repo, skill):
 
 
 def test_cross_pack_duplicate_or_extra_manifest_rejected(repo):
-    path = repo / "packs/meta.txt"
-    path.write_text(path.read_text() + "health\n")
+    path = repo / "packs/design.txt"
+    path.write_text(path.read_text() + "validate\n")
     with pytest.raises(verifier.BoundaryError):
         verifier.verify_pack_boundary(repo)
-    path.write_text((REPO / "packs/meta.txt").read_text())
-    (repo / "packs/extra.txt").write_text("health\n")
+    path.write_text((REPO / "packs/design.txt").read_text())
+    (repo / "packs/extra.txt").write_text("lab-ui\n")
     with pytest.raises(verifier.BoundaryError):
         verifier.verify_pack_boundary(repo)
 
 
 @pytest.mark.parametrize("before,after", [
     ("layer: A", "layer: B"), ("runtime-safe: true", "runtime-safe: false"),
-    ("runtime-safe: true", "runtime-safe: True"), ("pack: core", "pack: brain"),
-    ("name: fallback", "name: ship"), ("layer: A", "layer: Z"),
+    ("runtime-safe: true", "runtime-safe: True"), ("pack: core", "pack: design"),
+    ("name: validate", "name: lab-ui"), ("layer: A", "layer: Z"),
     ("pack: core", "pack: unknown"), ("description:", "missing-description:"),
 ])
 def test_tampered_required_frontmatter_fails_closed(repo, before, after):
-    path = repo / ".agents/skills/fallback/SKILL.md"
+    path = repo / ".agents/skills/validate/SKILL.md"
     text = path.read_text()
     assert before in text
     path.write_text(text.replace(before, after, 1))
@@ -121,7 +122,7 @@ def test_tampered_required_frontmatter_fails_closed(repo, before, after):
 
 @pytest.mark.parametrize("kind", ["absent", "unclosed", "duplicate", "empty", "structured", "empty-body"])
 def test_malformed_frontmatter_or_body_is_rejected(repo, kind):
-    path = repo / ".agents/skills/fallback/SKILL.md"
+    path = repo / ".agents/skills/validate/SKILL.md"
     text = path.read_text()
     if kind == "absent":
         text = text[4:]
@@ -140,7 +141,7 @@ def test_malformed_frontmatter_or_body_is_rejected(repo, kind):
         verifier.verify_pack_boundary(repo)
 
 
-@pytest.mark.parametrize("skill", ["fallback", "health"])
+@pytest.mark.parametrize("skill", ["validate", "lab-ui"])
 def test_missing_skill_file_fails_closed(repo, skill):
     (repo / ".agents/skills" / skill / "SKILL.md").unlink()
     with pytest.raises(verifier.BoundaryError):
@@ -150,8 +151,8 @@ def test_missing_skill_file_fails_closed(repo, skill):
 def test_unmanifested_skill_and_unrecognized_inventory_entry_fail_closed(repo):
     directory = repo / ".agents/skills/new-skill"
     directory.mkdir()
-    text = (repo / ".agents/skills/health/SKILL.md").read_text()
-    (directory / "SKILL.md").write_text(text.replace("name: health", "name: new-skill", 1))
+    text = (repo / ".agents/skills/lab-ui/SKILL.md").read_text()
+    (directory / "SKILL.md").write_text(text.replace("name: lab-ui", "name: new-skill", 1))
     with pytest.raises(verifier.BoundaryError):
         verifier.verify_pack_boundary(repo)
 
@@ -162,7 +163,7 @@ def test_boundary_declaration_tampering_fails_closed(repo, kind):
     text = path.read_text()
     if kind == "changed-name":
         tick = chr(96)
-        text = text.replace(tick + "fallback" + tick, tick + "ship" + tick)
+        text = text.replace(tick + "validate" + tick, tick + "lab-ui" + tick)
     elif kind == "missing-heading":
         text = text.replace("**Runtime-safe core — Layer A**", "**Unknown core**")
     else:
@@ -174,7 +175,7 @@ def test_boundary_declaration_tampering_fails_closed(repo, kind):
 
 @pytest.mark.parametrize("relative", [
     "BOUNDARY.md", "packs", "packs/core.txt", ".agents", ".agents/PACKS.md", ".agents/skills",
-    ".agents/skills/fallback", ".agents/skills/fallback/SKILL.md",
+    ".agents/skills/validate", ".agents/skills/validate/SKILL.md",
 ])
 def test_symlink_escape_is_refused_even_with_identical_target_bytes(repo, tmp_path, relative):
     source = repo / relative
@@ -228,15 +229,10 @@ def test_cli_portability_valid_failure_and_fifo_refusal(repo, tmp_path):
     assert bad.stderr == ""
 
 
-@pytest.mark.parametrize("skill,pack", [
-    ("health", "research"), ("context-save", "meta"), ("brain-recall", "brain"),
-    ("slip-ladder", None),
-])
-def test_skill_and_matching_manifest_deletion_cannot_hide_missing_members(repo, skill, pack):
-    shutil.rmtree(repo / ".agents/skills" / skill)
-    if pack:
-        path = repo / "packs" / (pack + ".txt")
-        path.write_text("\n".join(line for line in path.read_text().splitlines() if line != skill) + "\n")
+def test_skill_and_matching_manifest_deletion_cannot_hide_missing_members(repo):
+    shutil.rmtree(repo / ".agents/skills/lab-ui")
+    path = repo / "packs/design.txt"
+    path.write_text("# empty\n")
     with pytest.raises(verifier.BoundaryError, match="inventory"):
         verifier.verify_pack_boundary(repo)
 
@@ -252,25 +248,25 @@ def test_documented_inventory_must_agree_with_frontmatter_and_manifests(repo, ki
         if kind == "duplicate":
             text += "\n" + text
         elif kind == "member":
-            text = text.replace("- " + tick + "health" + tick, "- " + tick + "missing-skill" + tick)
+            text = text.replace("- " + tick + "lab-ui" + tick, "- " + tick + "missing-skill" + tick)
         elif kind == "count":
-            text = text.replace("| 8 |", "| 7 |")
+            text = text.replace("| 1 |", "| 2 |")
         elif kind == "total":
-            text = text.replace("Total: 29", "Total: 28")
+            text = text.replace("Total: 4", "Total: 3")
         else:
-            text = text.replace("### " + tick + "research" + tick, "### Unknown")
+            text = text.replace("### " + tick + "design" + tick, "### Unknown")
         path.write_text(text)
     with pytest.raises(verifier.BoundaryError):
         verifier.verify_pack_boundary(repo)
 
 
 def test_coordinated_frontmatter_and_manifest_relabeling_cannot_override_pack_document(repo):
-    skill = repo / ".agents/skills/health/SKILL.md"
-    skill.write_text(skill.read_text().replace("layer: B", "layer: C").replace("pack: research", "pack: meta"))
-    research = repo / "packs/research.txt"
-    research.write_text(research.read_text().replace("health\n", ""))
-    meta = repo / "packs/meta.txt"
-    meta.write_text(meta.read_text() + "health\n")
+    skill = repo / ".agents/skills/lab-ui/SKILL.md"
+    skill.write_text(skill.read_text().replace("layer: B", "layer: A").replace("runtime-safe: false", "runtime-safe: true").replace("pack: design", "pack: core"))
+    design = repo / "packs/design.txt"
+    design.write_text("# empty\n")
+    core = repo / "packs/core.txt"
+    core.write_text(core.read_text() + "lab-ui\n")
     with pytest.raises(verifier.BoundaryError, match="documented pack"):
         verifier.verify_pack_boundary(repo)
 
@@ -284,7 +280,7 @@ def test_directory_changes_after_listing_fail_closed(repo, monkeypatch, kind):
         if kind == "skill-addition" and parts == (".agents", "skills"):
             (repo / ".agents/skills/extra").mkdir()
         elif kind == "pack-addition" and parts == ("packs",):
-            (repo / "packs/extra.txt").write_text("health\n")
+            (repo / "packs/extra.txt").write_text("lab-ui\n")
         elif kind == "inventory-replacement" and parts == (".agents", "skills"):
             directory = repo / ".agents/skills"
             old = directory.with_name("skills-old")
@@ -312,8 +308,8 @@ def test_late_input_or_path_replacement_fails_closed(repo, monkeypatch, kind):
                 path.rename(repo / "old-boundary")
                 shutil.copy2(repo / "old-boundary", path)
             elif kind == "skill-replacement":
-                path = repo / ".agents/skills/health"
-                old = path.with_name("health-old")
+                path = repo / ".agents/skills/lab-ui"
+                old = path.with_name("lab-ui-old")
                 path.rename(old)
                 shutil.copytree(old, path)
             else:

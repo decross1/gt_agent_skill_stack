@@ -13,9 +13,8 @@ from pathlib import Path
 import re
 import stat
 
-PACKS = ("core", "meta", "research", "brain", "design")
-RUNTIME_CORE = frozenset({"resume-state", "gate-check", "validate", "fallback",
-                          "run-log", "spawn-contract"})
+PACKS = ("core", "design")
+RUNTIME_CORE = frozenset({"gate-check", "validate", "run-log"})
 MAX_FILE_BYTES = 64 * 1024
 MAX_ENTRIES = 256
 NAME = re.compile(r"[a-z][a-z0-9-]{0,63}")
@@ -127,7 +126,7 @@ def _frontmatter(text: str, skill: str) -> dict[str, str]:
 def _boundary_core(text: str) -> set[str]:
     lines = text.splitlines()
     tick = chr(96)
-    heading = f"**Runtime-safe core — Layer A** ({tick}runtime-safe: true{tick}). The six"
+    heading = f"**Runtime-safe core — Layer A** ({tick}runtime-safe: true{tick}). The three"
     starts = [i for i, line in enumerate(lines) if line == heading]
     if len(starts) != 1:
         raise BoundaryError("BOUNDARY.md lacks one canonical runtime-core declaration")
@@ -138,7 +137,7 @@ def _boundary_core(text: str) -> set[str]:
         paragraph.append(line)
     names = re.findall(tick + r"([a-z][a-z0-9-]*)" + tick, "\n".join(paragraph))
     if len(names) != len(RUNTIME_CORE) or set(names) != RUNTIME_CORE:
-        raise BoundaryError("BOUNDARY.md runtime core differs from the six-skill contract")
+        raise BoundaryError("BOUNDARY.md runtime core differs from the three-skill contract")
     return set(names)
 
 
@@ -186,7 +185,7 @@ def _documented_packs(text: str) -> dict[str, set[str]]:
                 raise BoundaryError("malformed or duplicate documented skill")
             declared[section].add(match[1])
     if set(declared) != set(PACKS) or set(counts) != set(PACKS):
-        raise BoundaryError("five documented pack sections and counts are required")
+        raise BoundaryError("two documented pack sections and counts are required")
     if any(not names or len(names) != counts[pack] for pack, names in declared.items()):
         raise BoundaryError("documented pack count differs from its membership")
     totals = re.findall(r"^Total: ([0-9]+) skills today\.$", text, re.MULTILINE)
@@ -207,7 +206,7 @@ def verify_pack_boundary(repo_root: str | Path) -> dict:
         if not expected_core <= declared["core"]:
             raise BoundaryError("documented core omits required runtime skills")
         if set(snapshot.entries(("packs",))) != {pack + ".txt" for pack in PACKS}:
-            raise BoundaryError("exactly five pack manifests are required")
+            raise BoundaryError("exactly two pack manifests are required")
         expected = {pack: set() for pack in PACKS}
         excluded = []
         skill_names = snapshot.entries((".agents", "skills"))

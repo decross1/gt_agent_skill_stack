@@ -2,22 +2,21 @@
 # regen_brain.sh — rebuild ALL generated brain projections from the canonical ledgers.
 #
 # The brain's view projections are deterministic build artifacts, NOT source, and
-# are git-ignored (P-013 resolution, DECISIONS 2026-06-15):
-#   - memory/brain/pages/*.md              (project_pages.py)
-#   - memory/brain/view/map_data.js        (project_map.py)
-#   - memory/brain/view/summary.json + summary_data.js + index.json  (project_summary.py)
-#   - memory/brain/view/<YYYY-MM-DD>.md    (render_brain.py, one per UTC day in the ledgers)
+# are git-ignored (P-013 resolution, DECISIONS 2026-06-15; static memory/brain/pages/*.md
+# generation retired under D2b 2026-12-22):
+#   - memory/brain/view/map_data.js                  (project_map.py)
+#   - memory/brain/view/summary.json + summary_data.js (project_summary.py)
+#   - memory/brain/view/<YYYY-MM-DD>.md              (render_brain.py, one per UTC day in the ledgers)
 #
 # The CANONICAL sources stay tracked: the ledgers (narratives/edges/proposals/feedback/
 # run logs/DECISIONS), the projector scripts, and the hand-written view assets
 # (*.html, map.js, ui.js, tokens.css). Historical mockups live under docs/archive.
 # This script rebuilds the projections — run it after a fresh checkout, or let watch_brain.py keep
-# them live. The watch daemon runs the same four steps on each change.
+# them live. The watch daemon runs the same three projection steps on each change.
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 
-echo "[regen_brain] project_pages..."   ; python3 scripts/project_pages.py   >/dev/null
 echo "[regen_brain] project_map..."     ; python3 scripts/project_map.py      >/dev/null
 echo "[regen_brain] project_summary..." ; python3 scripts/project_summary.py  >/dev/null
 
