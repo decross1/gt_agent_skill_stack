@@ -6,9 +6,9 @@ Portable dev-time framework (skills + `design/` + Brain `:5180`) shared across `
 
 1. **Normative state & append-only history:** Target `state/charter.json` is normative and untouched; `state/events.jsonl` and `memory/DECISIONS.md` are append-only (never rewrite history).
 2. **Epistemic labels:** Label material claims as `observed`, `inferred`, `synthesized`, `proposed`, `speculative`, `oracle_taste`, or `unknown`. Never coerce a near-miss into a pass.
-3. **Authority split:** Standing Codex authorization (2026-09-05; `SCOPE-v1.2` / `SCOPE-v1.3`) covers ordinary Git/GitHub maintenance (branches, commits, pushes, PRs, merges) while preserving unrelated dirty worktree edits. Consequential RED actions remain human-gated (Rule 6): external/public releases, credential rotation or disclosure, host-security weakening, persistent service activation, and capital outside Rule 26.
+3. **Authority split:** Standing Codex authorization (2026-09-05; `SCOPE-v1.2`–`SCOPE-v1.4`) covers ordinary Git/GitHub maintenance (branches, commits, pushes, PRs, merges) while preserving unrelated dirty worktree edits. Consequential RED actions remain human-gated (Rule 6): external/public releases, credential rotation or disclosure, host-security weakening, persistent service activation, and capital outside Rule 26.
 4. **Subscription-only review (Rule 8):** Review chain uses existing frontier subscriptions — Google (`Gemini Neon` / `Carbon`) and ChatGPT (`Astra`) → non-blocking local `Mistral-5` provisional fallback (logged & queued for source-bound frontier re-review; never widens owner gates, publication, study registration, or conviction/kill authority). Zero paid API fallback on quota limits.
-5. **Standalone HOURGLASS & paper boundary (Rules 26–27):** Standalone `hourglass` owns Ring-0 `hourglass/{engine,guard}.py`, `KILL_SWITCH`, and ratified `capital_mandate.json` hash (`dd2f600a31cd3ca24fe73150c1e9cf0038449ffd0e5a61cfeadfd4ca2cefd8fa`). `oracle_system` and Oversight surfaces stay strictly read-only. Private paper handoffs (Rule 27) stay separate from broker evidence and live promotion.
+5. **Standalone HOURGLASS & paper boundary (Rules 26–27, `SCOPE-v1.4`):** Standalone `hourglass` owns Ring-0 `hourglass/{engine,guard}.py`, `KILL_SWITCH`, and ratified `capital_mandate.json` hash (`3f24757bbf6f82cfaff6e8063a67ac30dff6ea1ad1a63048a6a5f2de367b7d04`), with legal rails (IRS loss-only 31-day wash sale, PDT protection until `$25k` equity trade-frequency re-evaluation), ring-fenced `$100` Micro-Live Learning Lane, 8% drawdown breaker, and cash floor (SGOV untouched). `oracle_system` and Oversight surfaces stay strictly read-only. Private paper handoffs (Rule 27) stay separate from broker evidence and live promotion.
 6. **Privacy & UI gate:** Zero literal LAN IPs, `.ts.net` hostnames, credentials, or secrets in git docs. Reject UI changes failing `python3 design/scripts/qa_gate.py` or introducing raw `<dl>` `UNKNOWN` dumps.
 
 ## Skills (4 total, 2 packs)
@@ -31,7 +31,7 @@ Located in `.agents/skills/*/SKILL.md` with frontmatter `layer`, `runtime-safe`,
 
 ## Portfolio & Boundaries
 
-- `oracle_system`: stewardship + append-only event-v2 ledger (`SCOPE-v1.3`); start continuity turns with `python3 -m oracle_harness validate` and `scripts/oracle-brief`.
+- `oracle_system`: stewardship + append-only event-v2 ledger (`SCOPE-v1.4`); start continuity turns with `python3 -m oracle_harness validate` and `scripts/oracle-brief`.
 - `hourglass`: standalone Ring-0 execution & blind backtesting (CLI/systemd only).
 - `a_bgt_rsi`: Nara RSI lab (`:5173`/`:8700`), Oversight v1 (`:8792`/`:8790`), Oversight v2 preview (`:8794`, 13/13 read-only pages).
 - `agent_system`: `.agents/skills/` (4 skills, 2 packs), canonical `design/`, Brain (`:5180`, dev-time only — never read by apparatus runtime).
