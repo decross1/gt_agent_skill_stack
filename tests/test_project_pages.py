@@ -142,3 +142,36 @@ def test_live_mailbox_and_skill_signals_ingest_and_project_read_only():
             assert "[redacted private_campaign]" in entry["intent"]
             for tok in ia._SEALED_SUBSTRINGS:
                 assert tok not in entry["intent"]
+
+
+def test_project_pages_cli_retired_writes_zero_files(tmp_path: Path, monkeypatch, capsys):
+    """D2b: running project_pages.py is a clean no-op that writes 0 files."""
+    pages_dir = tmp_path / "memory" / "brain" / "pages"
+    index_path = tmp_path / "memory" / "brain" / "view" / "index.json"
+    monkeypatch.setattr(pp, "PAGES", pages_dir)
+    monkeypatch.setattr(pp, "INDEX", index_path)
+
+    assert pp.PAGES_GENERATION_RETIRED is True
+    assert pp.main([]) == 0
+    assert pp.main(["--dry-run", "--apparatus-pages-cap", "50"]) == 0
+    out = capsys.readouterr().out
+    assert "retired (D2b)" in out
+    assert not pages_dir.exists()
+    assert not index_path.exists()
+
+
+def test_watch_brain_pipeline_excludes_project_pages(monkeypatch):
+    """D2b: watch_brain.run_pipeline runs ingest -> project_map -> project_summary -> render_brain."""
+    import watch_brain as wb  # noqa: E402
+
+    executed: list[str] = []
+
+    def fake_run_step(cmd, label):
+        executed.append(label)
+        return True, f"{label}: ok"
+
+    monkeypatch.setenv("BRAIN_AUTODRIFT", "0")
+    monkeypatch.setattr(wb, "run_step", fake_run_step)
+    assert wb.run_pipeline() is True
+    assert executed == ["ingest", "project_map", "project_summary", "render_brain"]
+    assert "project_pages" not in executed

@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
-"""project_pages.py — project brain entities into markdown pages + a slim index.
+"""project_pages.py — shared brain entity parsers (static page generation retired).
 
-Reads `narratives.jsonl` + `edges.jsonl` + framework/apparatus `DECISIONS.md`
-and emits one markdown page per entity to `memory/brain/pages/<slug>.md`,
-plus `memory/brain/view/index.json` for the graph visualizer.
+D2b (2026-12-22) retired generation of static per-entity markdown files under
+`memory/brain/pages/<slug>.md` and `memory/brain/view/index.json`: live views
+and `/api/{summary,map,proposals,operations}` read canonical append-only
+`memory/brain/*.jsonl` ledgers directly without materializing thousands of
+duplicate markdown files.
 
-Pages are derived views; the JSONL files remain canonical. Deterministic and
-idempotent: re-running with the same inputs produces the same outputs.
-
-Slug conventions:
-  - reflection           → `<task_id>` (sanitized)
-  - apparatus_event      → `apparatus-<file_stem>-L<line>`
-  - decision (framework) → `dec-fw-<head-slug>` (head = "YYYY-MM-DD" or "D-NNN")
-  - decision (apparatus) → `dec-ap-<head-slug>`
-  - hand-authored        → as written in `_slug` field of a narrative entry
+All side-effect-free parser and entity helpers in this module remain exported
+for `project_summary.py`, `project_map.py`, `validate_audit_links.py`, and
+tests. Running this script as a CLI is a clean no-op that writes zero files.
 """
 from __future__ import annotations
 
@@ -34,6 +30,7 @@ EDGES = REPO / "memory" / "brain" / "edges.jsonl"
 PROPOSALS = REPO / "memory" / "brain" / "proposals.jsonl"
 PAGES = REPO / "memory" / "brain" / "pages"
 INDEX = REPO / "memory" / "brain" / "view" / "index.json"
+PAGES_GENERATION_RETIRED = True
 FW_DECISIONS = REPO / "memory" / "DECISIONS.md"
 AP_DECISIONS = CONSUMER / "DECISIONS.md"
 FEEDBACK = REPO / "memory" / "feedback.jsonl"
@@ -1176,242 +1173,23 @@ def entity_from_decision(d: dict) -> dict:
     }
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Project brain entities to pages + index.")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Retired CLI entrypoint (D2b: static memory/brain/pages/*.md generation disabled)."
+    )
     parser.add_argument(
         "--apparatus-pages-cap",
         type=int,
         default=200,
-        help="Cap on apparatus_event pages emitted (default 200, to keep pages/ scannable; the canonical data is still in narratives.jsonl).",
+        help="Accepted for backward compatibility; no pages are generated.",
     )
     parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
+    parser.parse_args(argv)
 
-    PAGES.mkdir(parents=True, exist_ok=True)
-    INDEX.parent.mkdir(parents=True, exist_ok=True)
-
-    narratives = load_jsonl(NARRATIVES)
-    edges = load_jsonl(EDGES)
-    fw_dec = load_decisions(FW_DECISIONS, "framework")
-    ap_dec = load_decisions(AP_DECISIONS, "apparatus")
-
-    # Build entity list.
-    # Apparatus events are FIFO-capped to keep pages/ scannable. Newer matters
-    # more than older for daily use — sort apparatus narratives by timestamp
-    # descending and take the first N. Non-apparatus narratives all get pages.
-    #
-    # Run-log task records (slug prefix `runlog-`) are primary signal — they
-    # don't compete for the apparatus_pages_cap; all are projected. The cap
-    # only governs noisier mechanical events (orchestrator_event, llm_call).
-    #
-    # Exception: any apparatus event referenced by a harvest finding's `ref`
-    # field is force-kept regardless of cap. Otherwise findings dating back
-    # to H001 (2026-05-21) would orphan into the void — observed_in edges
-    # would never resolve.
-    entities: dict[str, dict] = {}
-    apparatus_narrs = [n for n in narratives if n.get("type") == "apparatus_event"]
-    runlog_narrs = [n for n in apparatus_narrs if (n.get("_slug") or "").startswith("runlog-")]
-    event_narrs = [n for n in apparatus_narrs if not (n.get("_slug") or "").startswith("runlog-")]
-    event_narrs.sort(key=lambda n: n.get("timestamp", ""), reverse=True)
-    apparatus_kept = event_narrs[:args.apparatus_pages_cap] + runlog_narrs
-    # rebind for the rest of main() — the "apparatus_narrs" name is still
-    # used below by the force-keep / referenced-by-findings block.
-    apparatus_narrs = apparatus_kept + [n for n in event_narrs[args.apparatus_pages_cap:]]
-    kept_apparatus_lines = {(n.get("_source", {}).get("file"), n.get("_source", {}).get("line"))
-                            for n in apparatus_kept}
-
-    # Force-keep apparatus events that harvest findings cite, regardless of
-    # cap. Without this, findings dated H001 (2026-05-21) would orphan into
-    # the void — their observed_in edges would never resolve to an entity.
-    feedback_for_force_keep = load_jsonl(FEEDBACK)
-    referenced_file_lines: set[tuple[str, int]] = set()
-    for f in feedback_for_force_keep:
-        ref = (f.get("ref") or "").strip()
-        for tup in parse_finding_ref(ref):
-            referenced_file_lines.add(tup)
-    if referenced_file_lines:
-        forced = 0
-        for n in apparatus_narrs:
-            src = n.get("_source", {})
-            key = (src.get("file"), src.get("line"))
-            if key in referenced_file_lines and key not in kept_apparatus_lines:
-                kept_apparatus_lines.add(key)
-                forced += 1
-        if forced:
-            print(f"  force-kept {forced} apparatus events referenced by findings")
-
-    for n in narratives:
-        if n.get("type") == "apparatus_event":
-            src = n.get("_source", {})
-            if (src.get("file"), src.get("line")) not in kept_apparatus_lines:
-                continue
-        e = entity_from_narrative(n)
-        entities[e["slug"]] = e
-    for d in fw_dec + ap_dec:
-        e = entity_from_decision(d)
-        entities[e["slug"]] = e
-
-    # Synthesize per-tool stage entities from apparatus JSONL. Stages collapse
-    # the dispatch+receipt+call triple per worker into one node so the default
-    # Research view renders a clean per-iteration pipeline. Synthetic edges
-    # are derived in-memory and rendered into the projected pages — edges.jsonl
-    # stays canonical (only narrate/ingest-emitted edges).
-    stage_entities, stage_edges = synthesize_stages()
-    for e in stage_entities:
-        entities[e["slug"]] = e
-
-    # Synthesize loop entities — harvest_finding, proposal, rule — and the
-    # edges that make harvest→propose→decide→rule traversable in the graph.
-    loop_entities, loop_edges = synthesize_loop_entities(fw_dec, ap_dec)
-    for e in loop_entities:
-        entities[e["slug"]] = e
-
-    # Synthesize agent + skill entities. Agents derive from canonicalized
-    # narrative agent_ids; skills enumerate from .agents/skills. Edges link
-    # findings/proposals to skills and findings to apparatus events.
-    feedback_rows_for_link = feedback_for_force_keep  # reuse the load
-    proposals_for_link = load_proposals(PROPOSALS)
-    # Build the set of projected apparatus_event slugs so observed_in edges
-    # only target events that survived the apparatus_pages_cap.
-    apparatus_slugs = {
-        slug for slug, e in entities.items()
-        if e.get("type") in ("apparatus_event", "orchestrator_event", "llm_call",
-                              "iteration", "run_log_entry")
-    }
-    # Build a (filename, line) -> slug index so the synthesizer can resolve
-    # finding refs against the actual narrative _slug field (which doesn't
-    # follow a single regex-derivable convention across apparatus files).
-    slug_by_file_line: dict[tuple[str, int], str] = {}
-    for n in narratives:
-        if n.get("type") != "apparatus_event":
-            continue
-        src = n.get("_source", {})
-        key = (src.get("file"), src.get("line"))
-        if key[0] and key[1] is not None:
-            slug_by_file_line[key] = narrative_slug(n)
-    agent_skill_entities, agent_skill_edges = synthesize_agent_skill_entities(
-        narratives, proposals_for_link, feedback_rows_for_link,
-        valid_apparatus_slugs=apparatus_slugs,
-        slug_by_file_line=slug_by_file_line,
+    print(
+        "project_pages: retired (D2b) — static memory/brain/pages/*.md generation is disabled; "
+        "canonical memory/brain/*.jsonl ledgers remain authoritative (0 files written)."
     )
-    for e in agent_skill_entities:
-        entities[e["slug"]] = e
-
-    # Spawn ledger entities + edges (run_state/spawn.jsonl). Cheap projection:
-    # one entity per spawn_id with edges to its skill_subset.
-    skill_slug_by_name = {
-        e["slug"].removeprefix("skill-"): e["slug"]
-        for e in agent_skill_entities if e["type"] == "skill"
-    }
-    # Rebuild via slugify since removeprefix gives back the slug not the
-    # original skill name (e.g. "run-log" not "run_log") — fix by mapping.
-    skill_slug_by_name = {}
-    for skill_meta in load_skills():
-        nm = skill_meta["name"]
-        skill_slug_by_name[nm] = slugify(f"skill-{nm}")
-    agent_slug_by_canonical = {
-        e["slug"].removeprefix("agent-"): e["slug"]
-        for e in agent_skill_entities if e["type"] == "agent"
-    }
-    spawn_entities, spawn_edges = synthesize_spawn_entities(
-        skill_slug_by_name, agent_slug_by_canonical,
-    )
-    for e in spawn_entities:
-        entities[e["slug"]] = e
-
-    # Suppress redundant iter -> {event, call} edges where a stage already
-    # covers the destination. Otherwise the graph draws TWO arrows into each
-    # mechanical node — one from the iteration root and one from the stage —
-    # which looks like the call has two parents. The right model is hierarchy:
-    # iter -> stage -> (event | call). iter -> {iteration_start, iteration_complete,
-    # fallback} stays because those events are NOT covered by any stage.
-    stage_covered_dsts = {
-        e["dst"] for e in stage_edges
-        if e.get("type") == "derived_from"
-    }
-    filtered_canonical = []
-    suppressed = 0
-    for e in edges:
-        src = e.get("src", "")
-        dst = e.get("dst", "")
-        if (src.startswith("iter-")
-                and e.get("type") == "produced"
-                and dst in stage_covered_dsts):
-            suppressed += 1
-            continue
-        filtered_canonical.append(e)
-    edges = filtered_canonical + stage_edges + loop_edges + agent_skill_edges + spawn_edges
-
-    # Group edges by src and dst.
-    out_edges: dict[str, list[dict]] = defaultdict(list)
-    in_edges: dict[str, list[dict]] = defaultdict(list)
-    dangling: list[dict] = []
-    for e in edges:
-        src = e.get("src")
-        dst = e.get("dst")
-        if not src or not dst:
-            dangling.append(e)
-            continue
-        out_edges[src].append(e)
-        in_edges[dst].append(e)
-        if src not in entities:
-            dangling.append({**e, "_reason": "src not found"})
-        if dst not in entities:
-            dangling.append({**e, "_reason": "dst not found"})
-
-    if args.dry_run:
-        print(f"DRY RUN — would render {len(entities)} pages "
-              f"({len(apparatus_narrs)} apparatus_event seen, cap={args.apparatus_pages_cap})")
-        print(f"  edges: {len(edges)}  dangling: {len(dangling)}")
-        return 0
-
-    # Render pages.
-    written = 0
-    for slug, e in sorted(entities.items()):
-        page = render_page(e, out_edges.get(slug, []), in_edges.get(slug, []))
-        path = PAGES / f"{slug}.md"
-        existing = path.read_text() if path.exists() else None
-        if existing != page:
-            path.write_text(page)
-        written += 1
-
-    # Sweep stale pages: any file in pages/ whose slug is not in the current
-    # entity set is a leftover from a prior projection (e.g. after a slug
-    # rename). Pages are derived; the JSONL is canonical, so it is safe to
-    # remove. .gitkeep is exempt.
-    swept = 0
-    keep = set(entities.keys())
-    for p in PAGES.glob("*.md"):
-        if p.stem not in keep:
-            p.unlink()
-            swept += 1
-
-    # Write slim index for the graph viewer. `worker` + `step` are populated for
-    # stage entities only — graph.html uses `worker` to pick a per-worker color
-    # from STAGE_COLORS so the 5-stage pipeline reads at a glance.
-    index_records = [
-        {
-            "slug": e["slug"],
-            "type": e["type"],
-            "date": e.get("date", ""),
-            "title": e.get("title", ""),
-            **({"worker": e["worker"]} if "worker" in e else {}),
-            **({"step": e["step"]} if "step" in e else {}),
-        }
-        for e in entities.values()
-    ]
-    index_records.sort(key=lambda r: (r["type"], r["slug"]))
-    INDEX.write_text(json.dumps(index_records, indent=2) + "\n")
-
-    print(f"projected {written} pages → {PAGES}  (swept {swept} stale)")
-    print(f"  edges: {len(edges)}  dangling: {len(dangling)}  "
-          f"suppressed: {suppressed} iter->{{event,call}} edges covered by stages")
-    if dangling:
-        for d in dangling[:5]:
-            print(f"  dangling: src={d.get('src')} → dst={d.get('dst')}  ({d.get('_reason', 'no src/dst')})")
-        if len(dangling) > 5:
-            print(f"  ... and {len(dangling) - 5} more")
-    print(f"index → {INDEX}  ({len(index_records)} entries)")
     return 0
 
 

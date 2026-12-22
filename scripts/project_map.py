@@ -529,7 +529,11 @@ def build_map() -> dict:
         nodes.setdefault(nid, n)
 
     def add_card(nid: str, title: str, date: str, line: str, source: str) -> None:
-        page = f"../pages/{nid}.md" if (PAGES_DIR / f"{nid}.md").is_file() else ""
+        page = (
+            f"../pages/{nid}.md"
+            if PAGES_DIR.is_dir() and (PAGES_DIR / f"{nid}.md").is_file()
+            else ""
+        )
         cards[nid] = {"title": one_line(title, 120), "date": date,
                       "one_line": one_line(line), "source": source, "page": page}
 

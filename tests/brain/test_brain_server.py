@@ -1190,10 +1190,10 @@ def test_synthesize_route_returns_amended_change(brain):
 # ---------------------------------------------------------------------------
 
 def test_refresh_projection_runs_framework_projectors_in_order(brain, monkeypatch):
-    """A verdict refresh re-runs project_pages -> project_map -> project_summary
-    (in that order) and NOT ingest_apparatus — re-ingesting apparatus
-    narratives/edges is needless on a framework verdict. Scripts resolve under the
-    monkeypatched tmp ROOT, so the real projection is never touched."""
+    """A verdict refresh re-runs project_map -> project_summary (in that order;
+    static project_pages.py generation retired under D2b) and NOT ingest_apparatus.
+    Scripts resolve under the monkeypatched tmp ROOT, so the real projection is
+    never touched."""
     ran = []
 
     def fake_run(cmd, **kw):
@@ -1204,8 +1204,100 @@ def test_refresh_projection_runs_framework_projectors_in_order(brain, monkeypatc
 
     monkeypatch.setattr(bs.subprocess, "run", fake_run)
     bs.refresh_projection()
-    assert ran == ["project_pages.py", "project_map.py", "project_summary.py"]
+    assert ran == ["project_map.py", "project_summary.py"]
+    assert "project_pages.py" not in ran
     assert "ingest_apparatus.py" not in ran  # no needless apparatus re-ingest
+
+
+@pytest.mark.parametrize("pages_state", ["absent", "empty"])
+def test_brain_server_endpoints_200_without_static_pages_dir(brain, monkeypatch, pages_state):
+    """D2b compatibility guard: retiring memory/brain/pages/*.md keeps all live
+    brain_server (:5180) API endpoints and static HTML views returning 200 OK
+    whether memory/brain/pages/ is completely absent or empty."""
+    import urllib.request
+
+    pages_dir = brain.root / "memory" / "brain" / "pages"
+    if pages_state == "empty":
+        pages_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        assert not pages_dir.exists()
+
+    # Point project_map and project_summary at the isolated tmp brain + pages_dir.
+    root_map = _private_map_sources(brain, monkeypatch, b'{"task_id":"t1","agent":"claude-code-main","skill_used":"validate"}\n')
+    monkeypatch.setattr(bs.pm, "PAGES_DIR", pages_dir)
+    monkeypatch.setattr(bs.ps, "PROPOSALS", brain.proposals)
+    monkeypatch.setattr(bs.ps, "FEEDBACK", bs.FEEDBACK)
+    monkeypatch.setattr(bs.ps, "NARRATIVES", root_map / "NARRATIVES")
+    monkeypatch.setattr(bs.ps, "FW_DECISIONS", root_map / "FW_DECISIONS")
+    monkeypatch.setattr(bs.ps, "FW_RUN", root_map / "FW_RUN")
+    monkeypatch.setattr(bs.ps, "CONFORMANCE", root_map / "CONFORMANCE")
+    monkeypatch.setattr(bs.ps, "SPAWN_LEDGER", root_map / "SPAWN_LEDGER")
+    monkeypatch.setattr(bs.ps, "SKILLS_DIR", bs.SKILLS)
+    monkeypatch.setattr(bs.ps, "REHARNESS_QUALIFICATIONS", brain.root / "missing-reharness.jsonl")
+    monkeypatch.setattr(bs.ps, "load_skills", lambda: [
+        {"name": "validate", "pack": "core", "runtime_safe": "true",
+         "layer": "A", "description": "fixture skill"},
+    ])
+    monkeypatch.setattr(bs.ps, "load_rules", lambda: [])
+    monkeypatch.setattr(bs.ps, "resolve_consumer", lambda: None)
+    monkeypatch.setattr(bs.ps, "PI_SKILLS_DIR", brain.root / "missing-pi")
+    monkeypatch.setattr(bs, "_build_operations_snapshot", lambda _deadline: {
+        "schema": "brain-operations/v1", "status": "ok", "services": {},
+    })
+    bs._invalidate_caches()
+    bs._ops_cache["data"] = None
+    bs._ops_cache["mono"] = 0.0
+    brain.seed(FW_PROP)
+
+    srv = bs.ThreadingHTTPServer(("127.0.0.1", 0), bs.Handler)
+    port = srv.server_address[1]
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+
+        def fetch(path: str):
+            with urllib.request.urlopen(base + path, timeout=5) as resp:
+                return resp.status, resp.read()
+
+        code, raw = fetch("/api/summary")
+        assert code == 200
+        summary = json.loads(raw)
+        assert isinstance(summary.get("inbox"), list)
+
+        code, raw = fetch("/api/summary?inbox_limit=20")
+        assert code == 200
+        bounded = json.loads(raw)
+        assert isinstance(bounded.get("inbox"), list)
+        assert bounded["inbox_total_count"] == len(summary["inbox"])
+
+        code, raw = fetch("/api/proposals")
+        assert code == 200
+        proposals_payload = json.loads(raw)
+        assert proposals_payload["counts"]["total"] == 1
+
+        code, raw = fetch("/api/map")
+        assert code == 200
+        map_payload = json.loads(raw)
+        assert isinstance(map_payload.get("nodes"), list) and len(map_payload["nodes"]) >= 1
+        assert all(card.get("page") == "" for card in map_payload["cards"].values())
+
+        code, raw = fetch("/api/operations")
+        assert code == 200
+        assert json.loads(raw)["status"] == "ok"
+
+        for html_route in ("/dashboard.html", "/graph.html", "/activity.html"):
+            code, html = fetch(html_route)
+            assert code == 200
+            assert b"<!doctype html>" in html.lower() or b"<html" in html.lower()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(timeout=3)
+
+    # Confirm absent pages dir was never recreated by any live GET endpoint.
+    if pages_state == "absent":
+        assert not pages_dir.exists()
 
 
 def test_refresh_projection_swallows_subprocess_errors(brain, monkeypatch):
