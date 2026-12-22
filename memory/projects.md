@@ -49,7 +49,7 @@ Format:
 **Path:** `/home/decross1/projects/a_bgt_rsi` (GitHub: `decross1/a_bgt_rsi`)
 **Kind:** research apparatus — contract-governed game-theoretic & ML research lab (`:5173`/`:8700`) plus **Oversight v1** persistent read-only portal (`ui/oversight/`, Spark `:8792`, Tailscale HTTPS `:8790` → `:8793`)
 **Stack:** Python 3.12 (`.venv-chroma` for apparatus/tests; `ui/.venv` for Oversight/UI backend); TypeScript / TSX (`:5173` Lab Dashboard).
-Runtime: Guarded `Qwen3.8-Flash-Next-NVFP4` (`flash-resident.service` on `127.0.0.1:30080/v1`, SGLang) + Oracle/Nara/Meta-Oracle loop on NVIDIA DGX Spark.
+Runtime: Guarded `mistralai/Mistral-5-Nano-95B-A7B-MXFP4` (`flash-resident.service` on `127.0.0.1:30080/v1`, `llamacpp-mistral5` via `sglang-flash` alias, `32768` ctx, `selected_at: "2026-12-21"`) + Oracle/Nara/Meta-Oracle loop on NVIDIA DGX Spark.
 **Test command:** `MOCK_LLM=1 .venv-chroma/bin/pytest -q tests/test_evidence_ladder.py tests/test_conviction.py` and `tools/premerge_check.sh origin/main` (UI/Oversight: `PYTHONPATH=ui:. ui/.venv/bin/python -m pytest -q ui/backend/tests/test_oversight*.py`)
 **Notes:**
 - Has its own authoritative operating contracts — `AGENTS.md`, `CLAUDE.md`, `DECISIONS.md`, and `run_state/`. Those win; this framework's skills only complement them.
