@@ -4,7 +4,7 @@ Separates the **dev-time harness** (this framework helping humans build projects
 
 ## Skill classes
 
-**Dev-only skills — Layers B and C** (`runtime-safe: false`). Currently `lab-ui` (`design` pack). Dev-only skills must never be loaded into any project's runtime agent.
+**Dev-only skills — Layers B and C** (`runtime-safe: false`). Currently `lab-ui` (`design` pack), plus `design-grill` and `fleet-orchestrator` (dev-only `core` extensions). Dev-only skills must never be loaded into any project's runtime agent.
 
 **Runtime-safe core — Layer A** (`runtime-safe: true`). The three
 execution-discipline skills: `gate-check`, `validate`, `run-log`. A runtime

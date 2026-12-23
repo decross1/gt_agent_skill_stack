@@ -11,7 +11,7 @@ Portable dev-time framework (skills + `design/` + Brain `:5180`) shared across `
 5. **Standalone HOURGLASS & paper boundary (Rules 26–27, `SCOPE-v1.4`):** Standalone `hourglass` owns Ring-0 `hourglass/{engine,guard}.py`, `KILL_SWITCH`, and ratified `capital_mandate.json` hash (`3f24757bbf6f82cfaff6e8063a67ac30dff6ea1ad1a63048a6a5f2de367b7d04`), with legal rails (IRS loss-only 31-day wash sale, PDT protection until `$25k` equity trade-frequency re-evaluation), ring-fenced `$100` Micro-Live Learning Lane, 8% drawdown breaker, and cash floor (SGOV untouched). `oracle_system` and Oversight surfaces stay strictly read-only. Private paper handoffs (Rule 27) stay separate from broker evidence and live promotion.
 6. **Privacy & UI gate:** Zero literal LAN IPs, `.ts.net` hostnames, credentials, or secrets in git docs. Reject UI changes failing `python3 design/scripts/qa_gate.py` or introducing raw `<dl>` `UNKNOWN` dumps.
 
-## Skills (4 total, 2 packs)
+## Skills (6 total, 2 packs)
 
 Located in `.agents/skills/*/SKILL.md` with frontmatter `layer`, `runtime-safe`, and `pack` (see `.agents/PACKS.md` and `BOUNDARY.md`).
 
@@ -23,18 +23,20 @@ Located in `.agents/skills/*/SKILL.md` with frontmatter `layer`, `runtime-safe`,
 | `validate` | Run independent pass/fail checks; report mismatches honestly; never coerce. |
 | `run-log` | Append structured JSONL records (observed vs expected, actor, status). |
 
-### Layer B — UI & representation (`runtime-safe: false`, `design` pack)
+### Layer B — Dev-only UI, design & orchestration (`runtime-safe: false`)
 
 | Skill | Purpose |
 |---|---|
 | `lab-ui` | Consolidated UI workflow (`design/`): Munzner brief, representation routing, `SHARED TOKENS v1`, blocking `qa_gate.py`, 4-pass critique, Agent Trace 5-tuple. |
+| `design-grill` | Interactive 1:1 design/research grilling before code or compute plus optional Oracle adversarial-review mode (`core` pack, dev-only). |
+| `fleet-orchestrator` | Concurrent multi-agent orchestration across T3 frontier fleets and local `:30080` pools using `fleet-manifest/v1` (`core` pack, dev-only). |
 
 ## Portfolio & Boundaries
 
 - `oracle_system`: stewardship + append-only event-v2 ledger (`SCOPE-v1.4`); start continuity turns with `python3 -m oracle_harness validate` and `scripts/oracle-brief`.
 - `hourglass`: standalone Ring-0 execution & blind backtesting (CLI/systemd only).
 - `a_bgt_rsi`: Nara RSI lab (`:5173`/`:8700`), Oversight v1 (`:8792`/`:8790`), Oversight v2 preview (`:8794`, 13/13 read-only pages).
-- `agent_system`: `.agents/skills/` (4 skills, 2 packs), canonical `design/`, Brain (`:5180`, dev-time only — never read by apparatus runtime).
+- `agent_system`: `.agents/skills/` (6 skills, 2 packs), canonical `design/`, Brain (`:5180`, dev-time only — never read by apparatus runtime).
 - Memory substrate: `memory/DECISIONS.md` (append-only), `memory/feedback.jsonl`, `memory/brain/` (JSONL ledgers; pre-Dec `rules.md` archived to `memory/brain/archive/rules_pre_2026-12.md`).
 
 ## Scope & Verification

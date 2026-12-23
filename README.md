@@ -30,6 +30,8 @@ agent_system/
 │   ├── gate-check/      halt at human gates / irreversible actions
 │   ├── validate/        independent pass/fail checks, never coerced
 │   ├── run-log/         append-only JSONL execution log
+│   ├── design-grill/    1:1 design/research grill and adversarial review (dev-only)
+│   ├── fleet-orchestrator/ concurrent T3 fleet and local :30080 pool orchestration (dev-only)
 │   └── lab-ui/          consolidated UI/UX plan, build, review & trace workflow
 ├── .agents/agents/      dev agent profiles (.claude/agents → symlink)
 │   ├── planner.md       decompose, sequence, plan
@@ -120,7 +122,7 @@ the shared skill/design/Brain layer for three companion repositories (details in
 | [`oracle_system`](https://github.com/decross1/oracle_system) | Portfolio stewardship, append-only event-v2 ledger (`SCOPE-v1.4`), read-only Hourglass verification/paper handoff | Legacy Oracle Portal (loopback), Memory Cockpit (`:8765`), Co-Scientist |
 | [`hourglass`](https://github.com/decross1/hourglass) | Standalone Ring-0 trading, blind multi-asset backtesting, and lifecycle engine (`SCOPE-v1.2`–`SCOPE-v1.4`) | CLI/systemd only; zero order or promotion controls in Oversight/Portal |
 | [`a_bgt_rsi`](https://github.com/decross1/a_bgt_rsi) | Game-theory & RSI research lab + **Oversight v1** production read-only portal + **Oversight v2 preview** | Lab UI (`:5173` / `:8700`), Oversight v1 (Spark `127.0.0.1:8792`, private Tailscale HTTPS `:8790` → `:8793`, `strategies.paper` + F41 `entry_version_witness`), Oversight v2 preview (Spark `127.0.0.1:8794`, private Tailscale HTTPS `:8794`, Mode B1 read-only w/ passphrase + WebAuthn Passkey; **all 14/14 pages across 5 workspaces live**, incl. Hourglass `Book & Activity` `/#/hourglass` over `portal-hourglass-portfolio/v1`, Page 13 Track C Dual-Axis `Paper Pipeline` `/research/paper` w/ dynamic `state/campaigns/<slug>/` discovery & `optimal_delegation_oligopoly_v1` Milestone 2, & `Needs you: 1` [`P-030`]; `D1`, `D2b`, `D6`, `D2a` Phase 1, `Rule 8` live) |
-| `agent_system` (`gt_agent_skill_stack`) | Shared `.agents/skills/` (4 skills, 2 packs), canonical `design/` pack, Brain (`:5180`; pre-Dec `rules.md` archived) | Brain UI (`127.0.0.1:5180`) |
+| `agent_system` (`gt_agent_skill_stack`) | Shared `.agents/skills/` (6 skills, 2 packs), canonical `design/` pack, Brain (`:5180`; pre-Dec `rules.md` archived) | Brain UI (`127.0.0.1:5180`) |
 
 ## Roadmap
 

@@ -6,15 +6,17 @@ Skills group into **packs** declared in each `SKILL.md` frontmatter (`layer`, `r
 
 | Pack | Always installed? | Layer mix | Count | What it covers |
 |---|---|---|---|---|
-| `core`   | yes — every consumer | A | 3 | Runtime-safe execution discipline: gate halts, independent validation, append-only run logging. |
+| `core`   | yes — every consumer | A + B (dev-only) | 5 | Runtime-safe execution discipline (Layer A) plus dev-only grilling and fleet orchestration (Layer B; excluded from runtime manifest). |
 | `design` | opt-in               | B | 1 | Consolidated UI/UX planning, representation routing, build craft, blocking `qa_gate.py`, and trace distillation. |
 
-Total: 4 skills today.
+Total: 6 skills today.
 
 ## Pack contents
 
 ### `core` (always installed)
 
+- `design-grill` (B) — interactive 1:1 design/research grilling and Oracle adversarial review (dev-only).
+- `fleet-orchestrator` (B) — concurrent multi-agent orchestration across T3 fleets and local pools (dev-only).
 - `gate-check` (A) — halt at human gates, human-only work, or irreversible actions.
 - `run-log` (A) — append-only structured execution trace.
 - `validate` (A) — independent per-check pass/fail evaluation; never coerce.
