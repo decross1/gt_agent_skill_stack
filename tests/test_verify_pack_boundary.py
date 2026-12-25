@@ -34,9 +34,9 @@ def test_real_checkout_and_fixture_have_exact_runtime_projection(repo):
             "core": 3, "design": 1}
         assert result["packs"]["core"] == ["gate-check", "run-log", "validate"]
         assert result["packs"]["design"] == ["lab-ui"]
-        assert result["total_skills"] == 4
+        assert result["total_skills"] == 6
         assert result["manifested_skills"] == 4
-        assert result["excluded_dev_core"] == []
+        assert result["excluded_dev_core"] == ["design-grill", "fleet-orchestrator"]
         assert result["runtime_conformance_verified"] is False
 
 
@@ -44,7 +44,7 @@ def test_read_only_deterministic_result_binds_consumed_bytes(repo):
     before = {str(p.relative_to(repo)): p.read_bytes() for p in repo.rglob("*") if p.is_file()}
     result = verifier.verify_pack_boundary(repo)
     assert result == verifier.verify_pack_boundary(repo)
-    assert len(result["input_sha256"]) == 8
+    assert len(result["input_sha256"]) == 10
     for name, digest in result["input_sha256"].items():
         assert digest == hashlib.sha256(before[name]).hexdigest()
     assert before == {str(p.relative_to(repo)): p.read_bytes() for p in repo.rglob("*") if p.is_file()}
@@ -86,7 +86,7 @@ def test_invalid_or_unknown_manifest_entries_fail_closed(repo, entry):
         verifier.verify_pack_boundary(repo)
 
 
-@pytest.mark.parametrize("skill", ["lab-ui", "ship", "brain-recall"])
+@pytest.mark.parametrize("skill", ["lab-ui", "design-grill", "fleet-orchestrator", "ship", "brain-recall"])
 def test_dev_only_skill_cannot_enter_runtime_manifest(repo, skill):
     path = repo / "packs/core.txt"
     path.write_text(path.read_text() + skill + "\n")
@@ -252,7 +252,7 @@ def test_documented_inventory_must_agree_with_frontmatter_and_manifests(repo, ki
         elif kind == "count":
             text = text.replace("| 1 |", "| 2 |")
         elif kind == "total":
-            text = text.replace("Total: 4", "Total: 3")
+            text = text.replace("Total: 6", "Total: 5")
         else:
             text = text.replace("### " + tick + "design" + tick, "### Unknown")
         path.write_text(text)
