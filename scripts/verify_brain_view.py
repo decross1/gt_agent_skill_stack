@@ -283,15 +283,21 @@ def check_cross(s: dict, consumer: Path | None) -> None:
           groups_ok and sum(int(g.get("count") or 0) for g in groups) == len(external),
           f"groups={[(g.get('kind'), g.get('count')) for g in groups]}")
 
+    active_skills = {sk["name"] for sk in s["skills"]}
     used = 0
+    active_used = 0
     for path in ([consumer / "run_state" / "week1.run.jsonl"] if consumer else []) + \
                 [ps.REPO / "run_state" / "framework.run.jsonl"]:
-        used += sum(1 for r in jsonl(path)
-                    if ps.primary_skill_used(r.get("skill_used")))
+        for r in jsonl(path):
+            sk = ps.primary_skill_used(r.get("skill_used"))
+            if sk:
+                used += 1
+                if sk in active_skills:
+                    active_used += 1
     explicit = sum(c["explicit"] for c in s["matrix"]["cells"])
     check("cross: explicit matrix total == skill_used rows in both run logs",
-          explicit == used == s["attribution"]["skill_used_rows"],
-          f"matrix={explicit} rederived={used} attribution={s['attribution']['skill_used_rows']}")
+          explicit == active_used and used == s["attribution"]["skill_used_rows"],
+          f"matrix={explicit} active_rederived={active_used} total_rederived={used} attribution={s['attribution']['skill_used_rows']}")
 
 
 def check_map(view_dir: Path) -> None:
