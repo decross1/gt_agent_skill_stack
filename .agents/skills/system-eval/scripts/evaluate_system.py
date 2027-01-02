@@ -4,7 +4,7 @@
 Covers:
 1. Oracle (`oracle_system`): charter/event-v2 integrity, continuity brief, Rule 26 Robinhood MCP deny,
    Rule 21 ledger-digest timer boundary, 3-way git/runtime topology, and skill symlink hygiene.
-2. Hourglass (`hourglass`): KILL_SWITCH, canonical SCOPE-v1.5 capital_mandate.json SHA-256, pinned Ring-0
+2. Hourglass (`hourglass`): KILL_SWITCH, canonical SCOPE-v1.6 capital_mandate.json SHA-256, pinned Ring-0
    engine.py/guard.py hashes, monitor reconciliation/stop alerts, blind backtest_queue hash chain, and topology.
 3. The Lab (`a_bgt_rsi`): :30080 resident model vs config/model_deployment.json, pause/Rule-8 quota holds,
    active research focus/conviction/portfolio bounds, unified :8794 Oversight v2 surface, and release drift.
@@ -37,8 +37,8 @@ import urllib.request
 
 EVAL_SCHEMA = "https://oracle.local/schema/full-system-eval/v1"
 DEFAULT_PROJECTS_ROOT = Path(__file__).resolve().parents[5]
-RATIFIED_MANDATE_SHA256 = "3957b04b19003296bfcdf19e275575523d6283ea0eb39f92ee38c010becf8fc0"
-PINNED_ENGINE_SHA256 = "e6c2471458687e8ad0d2ea5ff0272fed86d70647c3e470660d580f8779392e11"
+RATIFIED_MANDATE_SHA256 = "ceceab75635d1e0ef035f96454604dc8f0daad137e064fa97cb4e1d37388b7b3"
+PINNED_ENGINE_SHA256 = "268aac657f5508db719baa4300f065a115a7ca33e8c1117d99a56e12ee62e8ac"
 PINNED_GUARD_SHA256 = "bc697a19ad468e68ede9ae3832f35cb5ac47752eb5203f25cc06e62cd74360d2"
 GENESIS_SHA256 = "0" * 64
 
@@ -615,7 +615,7 @@ def _eval_hourglass(
         and declared_mandate_sha == RATIFIED_MANDATE_SHA256
     )
     checks.append(_check(
-        "hourglass.mandate_and_kill_switch", "hourglass", "KILL_SWITCH & ratified SCOPE-v1.5 capital mandate pin",
+        "hourglass.mandate_and_kill_switch", "hourglass", "KILL_SWITCH & ratified SCOPE-v1.6 capital mandate pin",
         expected=f"KILL_SWITCH absent and canonical mandate_sha256 == {RATIFIED_MANDATE_SHA256[:16]}...",
         observed=(
             f"kill_switch_active={ks_active}, computed_sha256={str(computed_mandate_sha)[:16]}..., "
