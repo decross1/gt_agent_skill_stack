@@ -16,10 +16,10 @@ Deep diagnostic reference for manual follow-up when Tier 1 (`evaluate_system.py`
 
 | Artifact | Repo | Expected Pin / Invariant |
 |---|---|---|
-| `state/charter.json` & `state/events.jsonl` | `oracle_system` | `python3 -B -m oracle_harness validate` -> `"valid": true`, `"scope_version": "SCOPE-v1.4"`, `plan_draft` retired (`D2b`) |
+| `state/charter.json` & `state/events.jsonl` | `oracle_system` | `python3 -B -m oracle_harness validate` -> `"valid": true`, `"scope_version": "SCOPE-v1.6"`, `plan_draft` retired (`D2b`) |
 | `.claude/settings.json` | `oracle_system` | `permissions.deny` includes `"mcp__robinhood__*"` (Rule 26) |
-| `state/hourglass/capital_mandate.json` | `hourglass` | Canonical ASCII JSON SHA-256 (excluding `mandate_sha256`) == `3957b04b19003296bfcdf19e275575523d6283ea0eb39f92ee38c010becf8fc0` (`SCOPE-v1.5`) |
-| `hourglass/engine.py` | `hourglass` | File SHA-256 == `e6c2471458687e8ad0d2ea5ff0272fed86d70647c3e470660d580f8779392e11` |
+| `state/hourglass/capital_mandate.json` | `hourglass` | Canonical ASCII JSON SHA-256 (excluding `mandate_sha256`) == `ceceab75635d1e0ef035f96454604dc8f0daad137e064fa97cb4e1d37388b7b3` (`SCOPE-v1.6`) |
+| `hourglass/engine.py` | `hourglass` | File SHA-256 == `268aac657f5508db719baa4300f065a115a7ca33e8c1117d99a56e12ee62e8ac` |
 | `hourglass/guard.py` | `hourglass` | File SHA-256 == `bc697a19ad468e68ede9ae3832f35cb5ac47752eb5203f25cc06e62cd74360d2` |
 | `state/hourglass/KILL_SWITCH` | `hourglass` | Must be absent for active operation; presence halts transmission immediately |
 | Runtime-safe skill core (Layer A) | `agent_system` | Locked to `{"gate-check", "validate", "run-log"}`; `~/.pi/agent/skills` must hold zero Layer-B skills |

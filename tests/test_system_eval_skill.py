@@ -249,7 +249,9 @@ def test_redaction_and_secret_file_refusal(tmp_path: Path):
         ev._probe_loopback_http(f"http://{lan_a}:8765/api/status")
 
 
-def test_two_process_topology_and_scope_v15_labels(tmp_path: Path):
+def test_two_process_topology_and_scope_v16_labels(tmp_path: Path):
+    assert ev.RATIFIED_MANDATE_SHA256 == "ceceab75635d1e0ef035f96454604dc8f0daad137e064fa97cb4e1d37388b7b3"
+    assert ev.PINNED_ENGINE_SHA256 == "268aac657f5508db719baa4300f065a115a7ca33e8c1117d99a56e12ee62e8ac"
     assert "oracle-portal.service" not in ev.PERSISTENT_DAEMON_UNITS
     assert "oracle-memory-cockpit.service" not in ev.PERSISTENT_DAEMON_UNITS
     assert "oversight-v2.service" in ev.PERSISTENT_DAEMON_UNITS
